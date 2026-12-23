@@ -1,0 +1,551 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createSuiteMaterials } from './materials.js';
+import { buildMasterSuite, EYE_H } from './suiteScene.js';
+
+const container = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.96;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xebe6de);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.48;
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 120);
+
+const mats = createSuiteMaterials();
+const world = buildMasterSuite(scene, mats);
+
+// --- CLICK-TO-WALK PULSING FLOOR RETICLE ---
+const reticleGroup = new THREE.Group();
+const outerRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.14, 0.19, 32),
+  new THREE.MeshBasicMaterial({ color: 0xd4af37, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthTest: false })
+);
+outerRing.rotation.x = -Math.PI / 2;
+const innerDot = new THREE.Mesh(
+  new THREE.CircleGeometry(0.05, 24),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false })
+);
+innerDot.rotation.x = -Math.PI / 2;
+reticleGroup.add(outerRing, innerDot);
+reticleGroup.visible = false;
+reticleGroup.renderOrder = 999;
+scene.add(reticleGroup);
+
+// --- NAVIGATION STATE ---
+let mode = 'walk';
+let activeViewId = 'bedroom';
+let lightingMode = 'day';
+let eyeOffset = 0;
+
+const orbitTarget = new THREE.Vector3(4.2, 0.6, 3.05);
+let orbitRadius = 12.6;
+let orbitTheta = 0;
+let orbitPhi = 0.72;
+
+let yaw = 0;
+let pitch = 0;
+let transition = null;
+let walkGoal = null;
+
+let tourRunning = false;
+let tourIndex = 0;
+let tourWaitTimer = 0;
+
+const keys = new Set();
+let isDragging = false;
+let lastPointer = { x: 0, y: 0 };
+let pointerMoved = 0;
+let pinchStartDist = 0;
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+
+function syncAnglesFromLookAt(pos, target) {
+  const dir = target.clone().sub(pos).normalize();
+  yaw = Math.atan2(-dir.x, -dir.z);
+  pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1.15, 1.15));
+}
+
+function applyWalkRotation() {
+  camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+}
+
+function applyOrbitCamera() {
+  orbitPhi = THREE.MathUtils.clamp(orbitPhi, 0.22, Math.PI * 0.46);
+  orbitRadius = THREE.MathUtils.clamp(orbitRadius, 6.5, 22);
+  const sinPhi = Math.sin(orbitPhi);
+  camera.position.set(
+    orbitTarget.x + orbitRadius * sinPhi * Math.sin(orbitTheta),
+    orbitTarget.y + orbitRadius * Math.cos(orbitPhi),
+    orbitTarget.z + orbitRadius * sinPhi * Math.cos(orbitTheta)
+  );
+  camera.lookAt(orbitTarget);
+}
+
+function goToView(viewId, duration = 1.1) {
+  const v = world.views.find((x) => x.id === viewId);
+  if (!v) return;
+  activeViewId = v.id;
+  walkGoal = null;
+  eyeOffset = 0;
+  updateActiveViewUI();
+  world.setCeilingVisible(v.showCeiling);
+
+  const startPos = camera.position.clone();
+  const startQuat = camera.quaternion.clone();
+  const endPos = new THREE.Vector3(...v.pos);
+  const endTarget = new THREE.Vector3(...v.target);
+
+  const tmpCam = camera.clone();
+  tmpCam.position.copy(endPos);
+  tmpCam.lookAt(endTarget);
+  const endQuat = tmpCam.quaternion.clone();
+
+  mode = v.mode;
+  if (v.mode === 'orbit') {
+    orbitTarget.copy(endTarget);
+    const diff = endPos.clone().sub(endTarget);
+    orbitRadius = diff.length();
+    orbitTheta = Math.atan2(diff.x, diff.z);
+    orbitPhi = Math.acos(THREE.MathUtils.clamp(diff.y / orbitRadius, -0.95, 0.95));
+  } else {
+    syncAnglesFromLookAt(endPos, endTarget);
+  }
+
+  if (duration <= 0) {
+    camera.position.copy(endPos);
+    camera.quaternion.copy(endQuat);
+    transition = null;
+    return;
+  }
+
+  transition = { startPos, endPos, startQuat, endQuat, elapsed: 0, duration };
+}
+
+function raycastFloor(clientX, clientY) {
+  ndc.x = (clientX / window.innerWidth) * 2 - 1;
+  ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(world.walkableMeshes, false);
+  if (!hits.length) return null;
+  if (hits[0].face && hits[0].face.normal.y < 0.5) return null;
+  return hits[0];
+}
+
+const dom = renderer.domElement;
+
+dom.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 && e.button !== 2) return;
+  stopTour();
+  transition = null;
+  isDragging = true;
+  pointerMoved = 0;
+  lastPointer = { x: e.clientX, y: e.clientY };
+  dom.setPointerCapture(e.pointerId);
+});
+
+dom.addEventListener('pointermove', (e) => {
+  if (isDragging) {
+    const dx = e.clientX - lastPointer.x;
+    const dy = e.clientY - lastPointer.y;
+    pointerMoved += Math.hypot(dx, dy);
+    lastPointer = { x: e.clientX, y: e.clientY };
+
+    if (mode === 'orbit') {
+      orbitTheta -= dx * 0.0055;
+      orbitPhi -= dy * 0.0045;
+      applyOrbitCamera();
+    } else {
+      yaw -= dx * 0.0034;
+      pitch = THREE.MathUtils.clamp(pitch - dy * 0.003, -1.15, 1.15);
+      applyWalkRotation();
+    }
+    reticleGroup.visible = false;
+    return;
+  }
+
+  const hit = raycastFloor(e.clientX, e.clientY);
+  if (hit) {
+    reticleGroup.position.set(hit.point.x, 0.025, hit.point.z);
+    reticleGroup.visible = true;
+    dom.style.cursor = 'pointer';
+  } else {
+    reticleGroup.visible = false;
+    dom.style.cursor = mode === 'orbit' ? 'grab' : 'default';
+  }
+});
+
+dom.addEventListener('pointerup', (e) => {
+  if (!isDragging) return;
+  isDragging = false;
+  try { dom.releasePointerCapture(e.pointerId); } catch {}
+
+  if (pointerMoved < 6) {
+    const hit = raycastFloor(e.clientX, e.clientY);
+    if (hit) {
+      const targetPos = new THREE.Vector3(hit.point.x, EYE_H + eyeOffset, hit.point.z);
+      world.clampWalkPosition(targetPos);
+
+      if (mode === 'orbit') {
+        // Clicking any room in Dollhouse 3D smoothly glides straight inside!
+        mode = 'walk';
+        world.setCeilingVisible(true);
+        const lookAt = new THREE.Vector3(hit.point.x > 4.6 ? 6.6 : 3.2, EYE_H - 0.12, hit.point.z > 3.5 ? 4.8 : 2.3);
+        syncAnglesFromLookAt(targetPos, lookAt);
+        const tmpCam = camera.clone();
+        tmpCam.position.copy(targetPos);
+        tmpCam.lookAt(lookAt);
+        transition = {
+          startPos: camera.position.clone(),
+          endPos: targetPos,
+          startQuat: camera.quaternion.clone(),
+          endQuat: tmpCam.quaternion.clone(),
+          elapsed: 0,
+          duration: 1.05,
+        };
+      } else {
+        walkGoal = {
+          start: camera.position.clone(),
+          end: targetPos,
+          elapsed: 0,
+          duration: THREE.MathUtils.clamp(camera.position.distanceTo(targetPos) * 0.3, 0.35, 1.3),
+        };
+      }
+    }
+  }
+});
+
+dom.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  stopTour();
+  transition = null;
+  walkGoal = null;
+  if (mode === 'orbit') {
+    orbitRadius += e.deltaY * 0.012;
+    applyOrbitCamera();
+  } else {
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    fwd.y = 0;
+    if (fwd.lengthSq() > 0.001) fwd.normalize();
+    camera.position.addScaledVector(fwd, -e.deltaY * 0.0035);
+    world.clampWalkPosition(camera.position);
+  }
+}, { passive: false });
+
+dom.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    pinchStartDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+  }
+}, { passive: true });
+
+dom.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 2 && mode === 'orbit') {
+    const dist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    orbitRadius -= (dist - pinchStartDist) * 0.04;
+    pinchStartDist = dist;
+    applyOrbitCamera();
+  }
+}, { passive: true });
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (k === 'h' || k === '?') toggleHelp();
+  if (k === 'm') toggleMinimap();
+  if (k === 'c') toggleCustomizer();
+  if (k === 'f') toggleFullscreen();
+  if (k === 'p') takeScreenshot();
+  if (k === 'escape') closeHelp();
+  if (k >= '1' && k <= '7') {
+    const idx = parseInt(k, 10) - 1;
+    if (world.views[idx]) {
+      stopTour();
+      goToView(world.views[idx].id);
+    }
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+// =========================================================================
+// UI BINDINGS
+// =========================================================================
+const viewListEl = document.getElementById('view-list');
+const viewToggleBtn = document.getElementById('view-list-toggle');
+const toolbarEl = document.getElementById('toolbar');
+const toolbarCollapseBtn = document.getElementById('toolbar-collapse');
+const helpOverlay = document.getElementById('help-overlay');
+const helpCloseBtn = document.getElementById('help-close');
+const helpBtn = document.getElementById('btn-help');
+const minimapBtn = document.getElementById('btn-minimap');
+const minimapPanel = document.getElementById('minimap-panel');
+const minimapCloseBtn = document.getElementById('minimap-close');
+const customBtn = document.getElementById('btn-customizer');
+const customPanel = document.getElementById('custom-panel');
+const customCloseBtn = document.getElementById('custom-close');
+const tourBtn = document.getElementById('btn-tour');
+const lightingBtn = document.getElementById('btn-lighting');
+const screenshotBtn = document.getElementById('btn-screenshot');
+const fullscreenBtn = document.getElementById('btn-fullscreen');
+const tourBanner = document.getElementById('tour-banner');
+const toastEl = document.getElementById('toast-pill');
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+}
+
+world.views.forEach((v) => {
+  const btn = document.createElement('button');
+  btn.className = 'view-item';
+  btn.dataset.viewId = v.id;
+  btn.textContent = v.name;
+  btn.addEventListener('click', () => {
+    stopTour();
+    goToView(v.id);
+  });
+  viewListEl.appendChild(btn);
+});
+
+function updateActiveViewUI() {
+  document.querySelectorAll('.view-item').forEach((el) => {
+    el.classList.toggle('active', el.dataset.viewId === activeViewId);
+  });
+}
+
+viewToggleBtn.addEventListener('click', () => {
+  viewListEl.classList.toggle('collapsed');
+  viewToggleBtn.classList.toggle('collapsed');
+});
+
+toolbarCollapseBtn.addEventListener('click', () => toolbarEl.classList.toggle('collapsed'));
+
+function toggleHelp() { helpOverlay.classList.toggle('hidden'); }
+function closeHelp() { helpOverlay.classList.add('hidden'); }
+helpBtn.addEventListener('click', toggleHelp);
+helpCloseBtn.addEventListener('click', closeHelp);
+helpOverlay.addEventListener('click', (e) => { if (e.target === helpOverlay) closeHelp(); });
+
+function toggleMinimap() {
+  minimapPanel.classList.toggle('hidden');
+  minimapBtn.classList.toggle('active', !minimapPanel.classList.contains('hidden'));
+}
+minimapBtn.addEventListener('click', toggleMinimap);
+minimapCloseBtn.addEventListener('click', toggleMinimap);
+
+document.querySelectorAll('.map-pin').forEach((pin) => {
+  pin.addEventListener('click', () => {
+    stopTour();
+    goToView(pin.dataset.view);
+  });
+});
+
+function toggleCustomizer() {
+  customPanel.classList.toggle('hidden');
+  customBtn.classList.toggle('active', !customPanel.classList.contains('hidden'));
+}
+customBtn.addEventListener('click', toggleCustomizer);
+customCloseBtn.addEventListener('click', toggleCustomizer);
+
+// Theme Switcher
+document.querySelectorAll('[data-theme]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-theme]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    mats.applyTheme(btn.dataset.theme);
+    showToast(`Theme: ${btn.textContent.trim()}`);
+  });
+});
+
+// False Ceiling Switcher
+document.querySelectorAll('[data-ceiling]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-ceiling]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    world.setCeilingStyle(btn.dataset.ceiling);
+    showToast(`False Ceiling: ${btn.textContent.trim()}`);
+  });
+});
+
+// Auto-Tour
+function startTour() {
+  tourRunning = true;
+  tourBtn.classList.add('active');
+  tourBanner.classList.remove('hidden');
+  tourIndex = Math.max(0, world.views.findIndex((v) => v.id === activeViewId));
+  tourWaitTimer = 0.25;
+}
+function stopTour() {
+  tourRunning = false;
+  tourBtn.classList.remove('active');
+  tourBanner.classList.add('hidden');
+}
+tourBtn.addEventListener('click', () => (tourRunning ? stopTour() : startTour()));
+
+// Day / Evening Lighting
+lightingBtn.addEventListener('click', () => {
+  lightingMode = lightingMode === 'day' ? 'evening' : 'day';
+  world.setLightingMode(lightingMode);
+  lightingBtn.classList.toggle('active', lightingMode === 'evening');
+  showToast(lightingMode === 'evening' ? 'Warm Evening Lighting' : 'Bright Daylight');
+});
+
+function takeScreenshot() {
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.download = `master-suite-${activeViewId}.png`;
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+}
+screenshotBtn.addEventListener('click', takeScreenshot);
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+}
+fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+const mapCamDot = document.getElementById('map-cam-dot');
+const mapCamCone = document.getElementById('map-cam-cone');
+
+function updateMinimapMarker() {
+  if (minimapPanel.classList.contains('hidden')) return;
+  // Map suite X (0..8.38) -> SVG x (18..242), Z (0..6.10) -> SVG y (18..182)
+  const sx = THREE.MathUtils.clamp((camera.position.x / 8.38) * 224 + 18, 16, 244);
+  const sy = THREE.MathUtils.clamp((camera.position.z / 6.1) * 164 + 18, 16, 184);
+  mapCamDot.setAttribute('cx', sx.toFixed(1));
+  mapCamDot.setAttribute('cy', sy.toFixed(1));
+
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const angle = Math.atan2(fwd.z, fwd.x);
+  const r = 24;
+  const sp = 0.45;
+  mapCamCone.setAttribute(
+    'points',
+    `${sx.toFixed(1)},${sy.toFixed(1)} ${(sx + Math.cos(angle - sp) * r).toFixed(1)},${(sy + Math.sin(angle - sp) * r).toFixed(1)} ${(sx + Math.cos(angle + sp) * r).toFixed(1)},${(sy + Math.sin(angle + sp) * r).toFixed(1)}`
+  );
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Start in Master Bedroom view (supports #view=..., #theme=..., #ceiling=..., #evening, #help, #autoplay)
+goToView('bedroom', 0);
+const hash = window.location.hash.replace(/^#/, '');
+const parts = new Set(hash.split('&').filter(Boolean));
+const vm = hash.match(/view=([a-z_]+)/i);
+if (vm && world.views.some((v) => v.id === vm[1])) goToView(vm[1], 0);
+const tm = hash.match(/theme=([a-z]+)/i);
+if (tm) mats.applyTheme(tm[1]);
+const cm = hash.match(/ceiling=([a-z]+)/i);
+if (cm) world.setCeilingStyle(cm[1]);
+if (parts.has('evening')) { lightingMode = 'evening'; world.setLightingMode('evening'); lightingBtn.classList.add('active'); }
+if (!parts.has('help')) closeHelp();
+if (parts.has('autoplay')) startTour();
+
+// --- ANIMATION LOOP ---
+let lastMs = performance.now();
+let elapsed = 0;
+let tvAccum = 0;
+
+function ease(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function animate(now = performance.now()) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastMs) / 1000, 0.05);
+  lastMs = now;
+  elapsed += dt;
+
+  tvAccum += dt;
+  if (tvAccum > 0.06) {
+    tvAccum = 0;
+    mats.updateTV(elapsed);
+  }
+
+  if (reticleGroup.visible) {
+    const s = 1 + Math.sin(elapsed * 5) * 0.07;
+    reticleGroup.scale.set(s, 1, s);
+  }
+
+  if (transition) {
+    transition.elapsed += dt;
+    const t = Math.min(1, transition.elapsed / transition.duration);
+    const e = ease(t);
+    camera.position.lerpVectors(transition.startPos, transition.endPos, e);
+    camera.quaternion.slerpQuaternions(transition.startQuat, transition.endQuat, e);
+    if (t >= 1) {
+      transition = null;
+      if (mode === 'walk') {
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        syncAnglesFromLookAt(camera.position, camera.position.clone().add(fwd));
+      }
+    }
+  } else if (walkGoal) {
+    walkGoal.elapsed += dt;
+    const t = Math.min(1, walkGoal.elapsed / walkGoal.duration);
+    camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
+    if (t >= 1) walkGoal = null;
+  } else if (mode === 'walk') {
+    const speed = 2.4 * dt;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    fwd.y = 0;
+    if (fwd.lengthSq() > 0.0001) fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+
+    let moved = false;
+    if (keys.has('w') || keys.has('arrowup')) { camera.position.addScaledVector(fwd, speed); moved = true; }
+    if (keys.has('s') || keys.has('arrowdown')) { camera.position.addScaledVector(fwd, -speed); moved = true; }
+    if (keys.has('d') || keys.has('arrowright')) { camera.position.addScaledVector(right, speed); moved = true; }
+    if (keys.has('a') || keys.has('arrowleft')) { camera.position.addScaledVector(right, -speed); moved = true; }
+    if (keys.has('e')) { eyeOffset = THREE.MathUtils.clamp(eyeOffset + 1.0 * dt, -0.45, 0.55); moved = true; }
+    if (keys.has('q')) { eyeOffset = THREE.MathUtils.clamp(eyeOffset - 1.0 * dt, -0.45, 0.55); moved = true; }
+    if (moved) {
+      stopTour();
+      camera.position.y = EYE_H + eyeOffset;
+      world.clampWalkPosition(camera.position);
+    }
+  } else if (mode === 'orbit' && !isDragging && tourRunning) {
+    orbitTheta += dt * 0.25;
+    applyOrbitCamera();
+  }
+
+  if (tourRunning && !transition) {
+    tourWaitTimer -= dt;
+    if (tourWaitTimer <= 0) {
+      tourIndex = (tourIndex + 1) % world.views.length;
+      goToView(world.views[tourIndex].id, 1.6);
+      tourWaitTimer = 4.2;
+    }
+  }
+
+  updateMinimapMarker();
+  renderer.render(scene, camera);
+}
+
+animate();

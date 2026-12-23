@@ -1,0 +1,26 @@
+import * as esbuild from 'esbuild';
+import fs from 'fs';
+import path from 'path';
+
+const root = path.resolve(import.meta.dirname);
+const outRoot = path.join(root, 'index.html');
+const outPublicDir = path.join(root, 'public');
+const outPublic = path.join(outPublicDir, 'index.html');
+
+const result = await esbuild.build({
+  entryPoints: [path.join(root, 'src/main.js')],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  write: false,
+  target: ['es2020'],
+});
+
+const js = result.outputFiles[0].text;
+const template = fs.readFileSync(path.join(root, 'src/template.html'), 'utf8');
+const finalHtml = template.replace('/*__BUNDLE__*/', () => js);
+
+fs.mkdirSync(outPublicDir, { recursive: true });
+fs.writeFileSync(outRoot, finalHtml, 'utf8');
+fs.writeFileSync(outPublic, finalHtml, 'utf8');
+console.log(`Built ${outPublic} and ${outRoot} (${(finalHtml.length / 1024).toFixed(1)} KB)`);
