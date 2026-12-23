@@ -1,0 +1,210 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+// Each cabinet's local +Z points into the aisle. Only hinges and runners move.
+export function buildWardrobes(parent, mats) {
+  const root = new THREE.Group();
+  parent.add(root);
+  const cases = [], clothes = [];
+  let selected = null, filled = true;
+  const wood = mats.wardrobeWoodMat, gold = mats.brushedBrassMat;
+  const lining = mats.darkWalnutMat.clone();
+  lining.emissive.setHex(0x462916);
+  const linen = [0xdac4a4,0x64706d,0x433836,0xab7251,0xeee4d4,0x374453].map(color =>
+    new THREE.MeshStandardMaterial({color,roughness:.93,side:THREE.DoubleSide}));
+  const glass = mats.tintedWardrobeGlass.clone();
+  glass.opacity = .58;
+  glass.depthWrite = false;
+  const unit = new THREE.BoxGeometry();
+  function group(owner,x=0,y=0,z=0) {
+    const node = new THREE.Group();
+    node.position.set(x,y,z);
+    owner.add(node);
+    return node;
+  }
+  function piece(owner,geo,material,x,y,z) {
+    const mesh = new THREE.Mesh(geo,material);
+    mesh.position.set(x,y,z);
+    owner.add(mesh);
+    return mesh;
+  }
+  function box(owner,material,x,y,z,w,h,d) {
+    const mesh = piece(owner,unit,material,x,y,z);
+    mesh.scale.set(w,h,d);
+    return mesh;
+  }
+  // One draw per finish per rigid assembly, independent of shelf or garment count.
+  function batch(owner) {
+    const parts = new Map();
+    for(const mesh of [...owner.children]) {
+      if(!mesh.isMesh) continue;
+      mesh.updateMatrix();
+      const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      if(!parts.has(mesh.material)) parts.set(mesh.material,[]);
+      parts.get(mesh.material).push(geo.applyMatrix4(mesh.matrix));
+      owner.remove(mesh);
+    }
+    for(const [material,items] of parts) {
+      const mesh=piece(owner,mergeGeometries(items),material,0,0,0);
+      mesh.receiveShadow = true;
+    }
+  }
+  function clothing(owner) {
+    const node=group(owner);
+    clothes.push(node);
+    return node;
+  }
+  function stack(owner,x,base,n,seed) {
+    for(let i=0;i<n;i++) {
+      const folded=piece(owner,new RoundedBoxGeometry(.235,.061,.33,2,.026),
+        linen[(seed+i)%linen.length],x+.005*Math.sin(i),base+.03+i*.06,-.235);
+      folded.rotation.y=.048*Math.sin(i+seed);
+    }
+  }
+  function shirts(owner,width,seed) {
+    const rail=piece(owner,new THREE.CylinderGeometry(.013,.013,width-.03,14),gold,0,2.18,-.264);
+    rail.rotation.z=Math.PI/2;
+    const contents=clothing(owner);
+    for(let i=0;i<6;i++) {
+      const x=width*(i-2.75)*.125;
+      const hook=new THREE.CatmullRomCurve3([[0,-.084],[0,-.036],[.019,-.006],[0,.019],[-.021,-.004]]
+        .map(([z,y])=>new THREE.Vector3(0,y,z)));
+      piece(contents,new THREE.TubeGeometry(hook,12,.003,5,false),gold,x,2.18,-.264);
+      const length=.78+.12*Math.sin(i*4+seed);
+      // Taper the shoulder and let the hem flare with soft vertical pleats.
+      const fabric=new THREE.PlaneGeometry(1,1,18,10);
+      const p=fabric.attributes.position;
+      for(let j=0;j<p.count;j++) {
+        const a=(p.getX(j)+.5)*Math.PI*2, v=.5-p.getY(j);
+        const shoulder=Math.min(1,.22+v*5.2);
+        const ripple=Math.sin(7*a+.75*v+i)*.008*v;
+        p.setXYZ(j,(.025+.012*v+ripple)*Math.cos(a),-length*v+.012*v*Math.sin(4*a+i),
+          (.19+.025*v+ripple)*Math.sin(a)*shoulder);
+      }
+      fabric.computeVertexNormals();
+      piece(contents,fabric,linen[(i+seed)%6],x,2.103,-.264);
+      box(contents,linen[(i+seed)%6],x,2.091,-.264,.055,.044,.093);
+    }
+    batch(contents);
+  }
+  function cabinet(x,z,width,angle,index) {
+    const body=group(root,x,0,z);
+    body.rotation.y=angle;
+    const inside=group(body);
+    const glazed=[1,2,3,6].includes(index);
+    inside.visible=glazed;
+    const bay={body,inside,glazed,width,doors:[],drawers:[],amount:0,drawer:null,index};
+    cases.push(bay);
+    body.userData.bayIndex=index;
+    const shelf=y=>box(inside,lining,0,y,-.277,width-.035,.024,.524);
+    box(body,lining,0,1.46,-.554,width,2.92,.022);
+    for(const side of [-1,1]) box(body,wood,side*(width/2-.01),1.46,-.273,.02,2.92,.546);
+    box(body,wood,0,.058,-.28,width,.116,.52);
+    shelf(.126); shelf(2.35); shelf(2.90);
+    for(const y of [2.32,2.865]) box(body,mats.warmCoveGlow,0,y,-.055,width-.055,.012,.012);
+    const contents=clothing(inside);
+    stack(contents,-.12,2.363,3,index);
+    if(index%3===0) {
+      for(const y of [1.18,1.56,1.94]) shelf(y);
+      stack(contents,.1,1.192,4,index);
+      stack(contents,-.1,1.572,3,index+1);
+    } else shirts(inside,width,index);
+    shelf(.815);
+    batch(contents);
+    batch(body);
+    batch(inside);
+    for(let n=0;n<3;n++) {
+      const runner=group(inside,0,.151+n*.217,0);
+      runner.userData.drawerIndex=n;
+      const drawer={runner,amount:0};
+      bay.drawers.push(drawer);
+      box(runner,wood,0,.105,-.047,width-.057,.207,.026);
+      box(runner,gold,0,.115,-.026,.164,.016,.021);
+      box(runner,lining,0,.018,-.284,width-.078,.022,.45);
+      box(runner,lining,0,.091,-.507,width-.078,.154,.018);
+      for(const s of [-1,1]) box(runner,lining,s*(width/2-.046),.09,-.281,.016,.15,.44);
+      if(n===2) {
+        const folded=clothing(runner);
+        stack(folded,-.082,.029,2,index);
+        batch(folded);
+      }
+      batch(runner);
+    }
+    for(const side of [-1,1]) {
+      const hinge=group(body,side*(width/2-.013),0,.014);
+      hinge.userData.door=true;
+      const w=width/2-.016, mid=-side*w/2;
+
+      box(hinge,glazed?glass:wood,mid,1.503,0,w,2.79,.024);
+      for(const edge of [-1,1]) {
+        box(hinge,gold,mid+edge*(w/2-.006),1.503,.014,.012,2.79,.01);
+        box(hinge,gold,mid,1.503+edge*1.388,.014,w,.014,.01);
+      }
+      box(hinge,gold,-side*(w-.034),1.30,.044,.017,.79,.026);
+      for(const y of [.94,1.66]) box(hinge,gold,-side*(w-.034),y,.023,.017,.018,.036);
+      batch(hinge);
+      bay.doors.push({hinge,side});
+    }
+  }
+  // Leave a closed corner behind the perpendicular runs.
+  for(let i=0;i<5;i++) cabinet(5.07+i*.60,5.50,.60,Math.PI,i);
+  for(let i=0;i<3;i++) cabinet(7.78,3.91+i*.626,.626,-Math.PI/2,i+5);
+  box(root,wood,8.065,1.46,5.785,.58,2.92,.58);
+
+  function select(bay) {
+    if(selected) selected.drawer=null;
+    selected=bay;
+  }
+  function hit(raycaster) {
+    const p=raycaster.ray.origin;
+    if(p.x<4.28 || p.z<3.52 || p.y>2.98) return null;
+    const hit=raycaster.intersectObject(root,true).find(({object})=>{
+      for(let node=object;node;node=node.parent) if(!node.visible)return false;
+      return true;
+    });
+    if(!hit || hit.distance>3.65) return null;
+    let obj=hit.object, drawer, door=false;
+    while(obj && obj.userData.bayIndex===undefined) {
+      drawer ??= obj.userData.drawerIndex;
+      door ||= obj.userData.door;
+      obj=obj.parent;
+    }
+    if(!obj) return null;
+    const bay=cases[obj.userData.bayIndex];
+    if(bay===selected && !door && drawer!==undefined && bay.amount===1)
+      return {label:bay.drawer===drawer?'Close drawer':'Open drawer',run:()=>toggleDrawer(drawer)};
+    if(bay===selected && !door && bay.drawer!==null)
+      return {label:'Close drawer',run:()=>{bay.drawer=null}};
+    return {label:bay===selected?'Close wardrobe':'Open wardrobe',run:()=>select(bay===selected?null:bay)};
+  }
+  function toggleDrawer(n) {
+    if(selected) selected.drawer=selected.drawer===n?null:n;
+  }
+  function update(dt) {
+    let changed=false;
+    const approach=(item,open,duration)=>{
+      const prev=item.amount;
+      item.amount=THREE.MathUtils.clamp(prev+(open?1:-1)*dt/duration,0,1);
+      if(prev!==item.amount) changed=true;
+      return THREE.MathUtils.smoothstep(item.amount,0,1);
+    };
+    // Retract drawers before swinging either leaf, including on rapid taps.
+    const switching=cases.some(b=>b!==selected && b.amount>0);
+    for(const bay of cases) {
+      if(bay!==selected && !bay.amount) continue;
+      const extended=bay.drawers.some((d,i)=>i!==bay.drawer && d.amount>0);
+      for(const [i,d] of bay.drawers.entries()) {
+        d.runner.position.z=.397*approach(d,!extended && bay.drawer===i && bay.amount===1,.32);
+      }
+      const open=bay.drawers.some(d=>d.amount>0) || (bay===selected && !switching);
+      const swing=approach(bay,open,.49);
+      bay.inside.visible=bay.glazed || swing>0;
+      for(const {hinge,side} of bay.doors) hinge.rotation.y=side*swing*Math.PI/2;
+    }
+    return changed;
+  }
+  return {hit,update,toggleDrawer,close:()=>select(null),
+    get active(){return selected},get filled(){return filled},
+    toggleClothes(){filled=!filled;for(const c of clothes)c.visible=filled}};
+}

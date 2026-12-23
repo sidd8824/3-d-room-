@@ -122,6 +122,22 @@
   .led { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #5a5248; }
   .swatch-btn.active .led { background: #ffd06b; box-shadow: 0 0 6px #ffb73b; }
 
+  #storage {
+    position:fixed; bottom:68px; left:50%; transform:translateX(-50%); z-index:19;
+    padding:6px; border:1px solid #b9955b88; border-radius:10px;
+    background:#211a14ed; color:#fff4e2; font-size:12px; text-align:center;
+    width:max-content; max-width:calc(100vw - 24px);
+  }
+  #storage [hidden], #storage[hidden]{display:none}
+  #storage-label {display:block;padding:4px 8px}
+  #storage button {background:#ffffff0c;color:inherit;border:1px solid #ffffff30;
+    border-radius:6px;cursor:pointer;padding:9px 10px;font:inherit;margin:2px}
+  #storage button:hover,#storage button[aria-pressed=true]{background:#ebc782;color:#251b0f}
+  @media(min-aspect-ratio: 1/1){
+    #storage {top:12px; bottom:auto}
+    body:has(#storage:not([hidden])) #scene-badge {display:none}
+  }
+  @media(max-width:540px){#storage button{padding:8px 6px;font-size:11px}}
   #toast-pill {
     position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 36;
     background: rgba(18, 15, 12, 0.92); border: 1px solid rgba(212, 175, 55, 0.55);
@@ -294,6 +310,13 @@
     </div>
   </aside>
 
+  <div id="storage" hidden>
+    <span id="storage-label" aria-live="polite"></span>
+    <div id="storage-actions" hidden>
+      <button data-drawer="2">Top</button><button data-drawer="1">Middle</button><button data-drawer="0">Bottom</button>
+      <button id="clothes">Hide clothes</button><button id="shut">Close</button>
+    </div>
+  </div>
   <div id="toast-pill" class="hidden"></div>
   <div id="tour-banner" class="hidden">Guided Auto-Tour Active · Drag or click anywhere to pause</div>
 
@@ -333,6 +356,7 @@
       <div class="help-cols">
         <div class="help-col">
           <h3>Mouse / Touch</h3>
+          <div class="help-row"><strong>Walk-In Dress</strong>Tap a door, then a drawer. Tap again to close.</div>
           <div class="help-row"><strong>Drag</strong>Look around or orbit Dollhouse 3D</div>
           <div class="help-row"><strong>Click / Tap Floor</strong>Walk smoothly anywhere inside the bedroom, dress &amp; bath</div>
           <div class="help-row"><strong>Scroll / Pinch</strong>Step forward or zoom Dollhouse</div>

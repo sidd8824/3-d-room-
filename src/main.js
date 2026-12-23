@@ -235,6 +235,7 @@ function goToView(viewId, duration = 1.1) {
   if (!v) return;
   reticleGroup.visible = false;
   markDirty();
+  world.wardrobes.close();
   activeViewId = v.id;
   walkGoal = null;
   eyeOffset = v.mode === "walk" ? v.pos[1] - EYE_H : 0;
@@ -304,6 +305,42 @@ function raycastFloor(clientX, clientY) {
 }
 
 const dom = renderer.domElement;
+const storage = document.getElementById('storage');
+const actions = document.getElementById('storage-actions');
+const label = document.getElementById('storage-label');
+const clothes = document.getElementById('clothes');
+const wardrobes = world.wardrobes;
+const drawers = [...actions.querySelectorAll('[data-drawer]')];
+let previousStorageState;
+function syncStorage() {
+  const p=camera.position;
+  const nearby=mode==='walk' && !transition && !tourRunning && p.x>4.65 && p.z>3.55;
+  if(!nearby && wardrobes.active) wardrobes.close();
+  const bay=wardrobes.active;
+  const state=[nearby,bay?.index,bay?.drawer,wardrobes.filled].join('/');
+  if(state===previousStorageState)return;
+  previousStorageState=state;
+  storage.hidden=!nearby;
+  actions.hidden=!bay;
+  if(bay) {
+    const drawer=bay.drawer!==null;
+    const width=Math.round((bay.width-(drawer ? .108 : .04))*100);
+    const depth=drawer?44:54;
+    label.textContent=(drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
+  } else label.textContent='Tap a wardrobe door to see inside';
+  clothes.textContent=wardrobes.filled?'Hide clothes':'Show clothes';
+  for(const btn of drawers) btn.setAttribute('aria-pressed',String(bay?.drawer===Number(btn.dataset.drawer)));
+}
+for(const btn of drawers) btn.onclick=()=>wardrobes.toggleDrawer(Number(btn.dataset.drawer));
+clothes.onclick=()=>{wardrobes.toggleClothes();markDirty()};
+document.getElementById('shut').onclick=()=>wardrobes.close();
+
+function storageHit(e) {
+  if(mode!=='walk')return null;
+  ndc.set(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight);
+  raycaster.setFromCamera(ndc,camera);
+  return wardrobes.hit(raycaster);
+}
 
 dom.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.button !== 2) return;
@@ -348,6 +385,14 @@ dom.addEventListener('pointermove', (e) => {
   if (nowMs - lastHoverRayMs < 40) return;
   lastHoverRayMs = nowMs;
 
+  const item=storageHit(e);
+  dom.title=item?.label || '';
+  if(item){
+    if(reticleGroup.visible)markDirty();
+    reticleGroup.visible=false;
+    dom.style.cursor='pointer';
+    return;
+  }
   const hit = raycastFloor(e.clientX, e.clientY);
   if (hit) {
     reticleGroup.position.set(hit.point.x, 0.025, hit.point.z);
@@ -370,6 +415,14 @@ dom.addEventListener('pointerup', (e) => {
   try { dom.releasePointerCapture(e.pointerId); } catch {}
 
   if (pointerMoved < 6) {
+    const item=storageHit(e);
+    if(item){
+      item.run();
+      reticleGroup.visible=false;
+      world.clampWalkPosition(camera.position);
+      markDirty();
+      return;
+    }
     const hit = raycastFloor(e.clientX, e.clientY);
     if (hit) {
       const targetPos = new THREE.Vector3(hit.point.x, EYE_H + eyeOffset, hit.point.z);
@@ -449,7 +502,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'c') toggleCustomizer();
   if (k === 'f') toggleFullscreen();
   if (k === 'p') takeScreenshot();
-  if (k === 'escape') closeHelp();
+  if (k === 'escape') { closeHelp(); wardrobes.close(); }
   if (/^[0-9]$/.test(k)) {
     const idx = k === '0' ? 9 : Number(k) - 1;
     if (world.views[idx]) {
@@ -811,6 +864,9 @@ function animate(now = performance.now()) {
       tourWaitTimer = 4.2;
     }
   }
+
+  syncStorage();
+  if(wardrobes.update(dt)) moving=true;
 
   // Single unified pipeline: ZERO colour/brightness/AO/bloom fluctuation between moving & still!
   // Only the Wave Dresser mirror reflection refreshes on settle so movement stays stutter-free.

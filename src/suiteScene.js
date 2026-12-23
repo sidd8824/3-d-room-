@@ -1,3 +1,4 @@
+import { buildWardrobes } from './wardrobes.js';
 import { furnishRoom } from './furniture/roomSet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { installArchitecture } from './architecture.js';
@@ -393,30 +394,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   // 6. WALK-IN DRESSING ROOM ("DRESS" 12'-1" x 8'-3": X 4.70..8.38, Z 3.56..6.10)
   // =========================================================================
-  addBox(suite, 3.58, 2.92, 0.58, mats.wardrobeWoodMat, 6.55, 1.46, 5.79);
-  for (let bay = 0; bay < 5; bay++) {
-    const bx = 5.12 + bay * 0.7;
-    addBox(suite, 0.022, 2.88, 0.04, mats.brushedBrassMat, bx - 0.34, 1.46, 5.49, false);
-    addBox(suite, 0.018, 0.92, 0.04, mats.brushedBrassMat, bx + 0.26, 1.32, 5.48, false);
-    if (bay === 1 || bay === 2 || bay === 3) {
-      addBox(suite, 0.62, 2.72, 0.02, mats.tintedWardrobeGlass, bx, 1.44, 5.49, false);
-      for (const sy of [0.65, 1.28, 1.98, 2.6]) {
-        addBox(suite, 0.58, 0.018, 0.02, mats.warmCoveGlow, bx, sy, 5.51, false);
-      }
-    }
-  }
-  addBox(suite, 0.58, 2.92, 1.9, mats.wardrobeWoodMat, 8.07, 1.46, 4.53);
-  for (let bay = 0; bay < 3; bay++) {
-    const bz = 3.92 + bay * 0.62;
-    addBox(suite, 0.04, 2.88, 0.022, mats.brushedBrassMat, 7.77, 1.46, bz - 0.3, false);
-    addBox(suite, 0.04, 0.92, 0.018, mats.brushedBrassMat, 7.76, 1.32, bz + 0.22, false);
-    if (bay === 1) {
-      addBox(suite, 0.02, 2.72, 0.56, mats.tintedWardrobeGlass, 7.77, 1.44, bz, false);
-      for (const sy of [0.85, 1.68, 2.48]) {
-        addBox(suite, 0.02, 0.018, 0.52, mats.warmCoveGlow, 7.79, sy, bz, false);
-      }
-    }
-  }
+  const wardrobes = buildWardrobes(suite, mats);
   addBox(suite, 0.78, 2.22, 0.04, mats.brushedBrassMat, 5.32, 1.2, 3.58);
   addBox(suite, 0.7, 2.14, 0.05, mats.mirrorMat, 5.32, 1.2, 3.59, false);
 
@@ -520,11 +498,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     { id: 'room_wide', name: 'Bedroom Overview', mode: 'walk', pos: [1.02, 1.42, 5.74], target: [3.20, 1.36, 1.79], showCeiling: true },
     { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [1.94, EYE_H, 3.68], target: [1.85, 1.58, 0.05], showCeiling: true },
     { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.36, 1.38, 3.61], target: [0.29, 1.18, Z_CENTER], showCeiling: true },
-    { id: 'dress', name: 'Walk-In Dress', mode: 'walk', pos: [4.35, EYE_H, 5.12], target: [7.2, 1.38, 4.65], showCeiling: true },
+    { id: 'dress', name: 'Walk-In Dress', mode: 'walk', pos: [6.32, 1.46, 3.72], target: [6.32, 1.07, 5.78], showCeiling: true },
     { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.32, EYE_H, 2.75], target: [5.76, 0.96, 0.72], showCeiling: true },
     { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [4.2, 9.8, 11.4], target: [4.2, 0.6, 3.05], showCeiling: false },
     { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.11, 1.28, 3.58], target: [.36, .85, Z_CENTER], showCeiling: true },
     { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [3.12,1.26,5.51], target: [.43,.84,4.88], showCeiling: true },
+    { id: 'wardrobes', name: 'Side Wardrobes', mode: 'walk', pos: [5.36,1.46,4.54], target: [7.78,1.39,4.54], showCeiling: true },
   ];
 
   // Exact CAD Wall & Fixed Architectural Collision AABBs
@@ -548,6 +527,11 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   ];
 
   function clampWalkPosition(pos) {
+    const bay=wardrobes.active;
+    if(bay && pos.x>4.65 && pos.z>3.55) {
+      if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<.46) pos.z=Math.min(pos.z,4.96);
+      if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.46) pos.x=Math.min(pos.x,7.24);
+    }
     pos.x = THREE.MathUtils.clamp(pos.x, 0.35, 8.05);
     pos.z = THREE.MathUtils.clamp(pos.z, 0.35, 5.75);
     for (const b of obstacles) {
@@ -692,6 +676,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   return {
     views,
+    wardrobes,
     walkableMeshes,
     clampWalkPosition,
     setCeilingVisible,
