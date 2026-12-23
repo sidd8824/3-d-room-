@@ -1,3 +1,4 @@
+import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
 import { furnishRoom } from './furniture/roomSet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -128,16 +129,18 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   walkableMeshes.push(bedFloor);
 
   // 2. Walk-In Dressing Floor (Calacatta Cream-Gold Marble)
-  const dressFloor = addBox(suite, 3.9, 0.04, 2.56, mats.marbleFloorMat, 6.44, -0.02, 4.83);
+  const dressFloor = addBox(suite, 3.88, 0.04, 2.54, mats.marbleFloorMat, 6.45, -0.02, 4.83);
   dressFloor.userData.walkable = true;
   dressFloor.userData.room = 'dress';
   walkableMeshes.push(dressFloor);
 
   // 3. Master Bathroom Floor (Calacatta Cream-Gold Marble)
-  const bathFloor = addBox(suite, 3.7, 0.04, 3.58, mats.marbleFloorMat, 6.54, -0.02, 1.78);
+  const bathFloor = addBox(suite, 3.7, 0.04, 3.56, mats.marbleFloorMat, 6.54, -0.02, 1.78);
   bathFloor.userData.walkable = true;
   bathFloor.userData.room = 'bathroom';
   walkableMeshes.push(bathFloor);
+  groundFixtures(bathFloor,true);
+  groundFixtures(dressFloor,false);
 
   // Brushed brass floor inlay threshold strip at Bedroom -> Dress archway
   addBox(suite, 0.06, 0.008, 1.58, mats.brushedBrassMat, 4.55, 0.004, 5.31, false);
@@ -164,30 +167,22 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // SOUTH OUTER WALL (Z = 6.20, X: 0..8.38) with SW Bedroom Entrance Door (X: 0.28..1.25)
   addBox(suite, 0.4, CEIL_H, T, mats.wallPlasterMat, 0.1, CEIL_H * 0.5, 6.2);
   addBox(suite, 7.35, CEIL_H, T, mats.wallPlasterMat, 4.88, CEIL_H * 0.5, 6.2);
-  addBox(suite, 1.0, CEIL_H - 2.42, T, mats.wallPlasterMat, 0.77, 2.42 + (CEIL_H - 2.42) * 0.5, 6.2);
+  addBox(suite, 0.905, CEIL_H - 2.42, T, mats.wallPlasterMat, 0.7525, 2.42 + (CEIL_H - 2.42) * 0.5, 6.2);
 
   // South-West Entrance Door (Dark Walnut with vertical brass inlay & architectural lever)
   addBox(suite, 0.97, 2.4, 0.07, mats.darkWalnutMat, 0.77, 1.2, 6.13);
   addBox(suite, 1.08, 0.06, 0.14, mats.darkWalnutMat, 0.77, 2.43, 6.12);
-  addBox(suite, 0.06, 2.46, 0.14, mats.darkWalnutMat, 0.26, 1.23, 6.12);
-  addBox(suite, 0.06, 2.46, 0.14, mats.darkWalnutMat, 1.28, 1.23, 6.12);
+  addBox(suite, 0.06, 2.40, 0.14, mats.darkWalnutMat, 0.26, 1.2, 6.12);
+  addBox(suite, 0.06, 2.40, 0.14, mats.darkWalnutMat, 1.28, 1.2, 6.12);
   addBox(suite, 0.018, 2.34, 0.02, mats.brushedBrassMat, 0.52, 1.2, 6.09, false);
   addBox(suite, 0.018, 2.34, 0.02, mats.brushedBrassMat, 1.02, 1.2, 6.09, false);
   addBox(suite, 0.032, 0.32, 0.055, mats.brushedBrassMat, 1.15, 1.08, 6.07);
 
-  // South Bedroom Architectural Wall Panel Moulding (X: 1.55..4.25)
-  addBox(suite, 2.7, 0.035, 0.025, mats.warmTaupeTrimMat, 2.9, 2.86, 6.085, false);
-  addBox(suite, 2.7, 0.035, 0.025, mats.warmTaupeTrimMat, 2.9, 0.24, 6.085, false);
-  addBox(suite, 0.035, 2.64, 0.025, mats.warmTaupeTrimMat, 1.56, 1.55, 6.085, false);
-  addBox(suite, 0.035, 2.64, 0.025, mats.warmTaupeTrimMat, 4.24, 1.55, 6.085, false);
-  addBox(suite, 2.52, 0.016, 0.018, mats.brushedBrassMat, 2.9, 2.77, 6.088, false);
-  addBox(suite, 2.52, 0.016, 0.018, mats.brushedBrassMat, 2.9, 0.33, 6.088, false);
-
   // NORTH OUTER WALL (Z = -0.10, X: 0..8.38) with Large Panoramic Picture Window (X: 0.62..3.46, Y: 0.56..2.84)
-  addBox(suite, 0.72, CEIL_H, T, mats.wallPlasterMat, 0.26, CEIL_H * 0.5, -0.1);
+  addBox(suite, 0.71, CEIL_H, T, mats.wallPlasterMat, 0.255, CEIL_H * 0.5, -0.1);
   addBox(suite, 2.86, 0.56, T, mats.wallPlasterMat, 2.04, 0.28, -0.1);
   addBox(suite, 2.86, CEIL_H - 2.84, T, mats.wallPlasterMat, 2.04, 2.84 + (CEIL_H - 2.84) * 0.5, -0.1);
-  addBox(suite, 5.12, CEIL_H, T, mats.wallPlasterMat, 6.02, CEIL_H * 0.5, -0.1);
+  addBox(suite, 5.11, CEIL_H, T, mats.wallPlasterMat, 6.025, CEIL_H * 0.5, -0.1);
 
   const rug = installArchitecture(suite, ceilingGroup, mats);
   addBox(suite, 2.82, 2.2, 0.016, mats.showerGlassMat, 2.04, 1.7, -0.05, false);
@@ -206,16 +201,17 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, T, CEIL_H - 2.52, 1.62, mats.wallPlasterMat, 4.6, 2.52 + (CEIL_H - 2.52) * 0.5, 5.31);
   // Dark Walnut & Brushed Antique Brass Architectural Portal Casing into Walk-In Dress
   addBox(suite, 0.24, 0.08, 1.62, mats.darkWalnutMat, 4.6, 2.5, 5.31);
-  addBox(suite, 0.24, 2.5, 0.07, mats.darkWalnutMat, 4.6, 1.25, 4.535);
-  addBox(suite, 0.24, 2.5, 0.07, mats.darkWalnutMat, 4.6, 1.25, 6.07);
+  addBox(suite, 0.24, 2.46, 0.07, mats.darkWalnutMat, 4.6, 1.23, 4.535);
+  addBox(suite, 0.24, 2.46, 0.07, mats.darkWalnutMat, 4.6, 1.23, 6.07);
   addBox(suite, 0.255, 0.022, 1.56, mats.brushedBrassMat, 4.6, 2.465, 5.31, false);
   addBox(suite, 0.255, 2.46, 0.02, mats.brushedBrassMat, 4.6, 1.23, 4.57, false);
 
   // TOILET / DRESS PARTITION WALL (Z = 3.46, X: 4.70..8.38) with Doorway at X: 5.95..6.85
   addBox(suite, 1.28, CEIL_H, T, mats.wallPlasterMat, 5.34, CEIL_H * 0.5, 3.46);
   addBox(suite, 1.56, CEIL_H, T, mats.wallPlasterMat, 7.62, CEIL_H * 0.5, 3.46);
-  addBox(suite, 0.94, CEIL_H - 2.38, T, mats.wallPlasterMat, 6.4, 2.38 + (CEIL_H - 2.38) * 0.5, 3.46);
-  addBox(suite, 0.05, 2.34, 0.86, mats.darkWalnutMat, 6.82, 1.17, 2.95);
+  addBox(suite, 0.86, CEIL_H - 2.38, T, mats.wallPlasterMat, 6.4, 2.38 + (CEIL_H - 2.38) * 0.5, 3.46);
+  addBox(suite, .05, 2.34, .81, mats.darkWalnutMat, 6.82, 1.17, 2.925);
+  addBox(suite, .066, .29, .026, mats.brushedBrassMat, 6.813, 1.055, 2.601);
   addBox(suite, 0.96, 0.05, 0.24, mats.brushedBrassMat, 6.4, 2.38, 3.46);
 
   // Marble cladding lining all interior Bathroom walls
@@ -272,20 +268,27 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   dresser.add(plant);
   suite.add(dresser);
 
-  // Zero-stutter Wave Dresser Mirror Reflector: holds cached reflection during motion & updates cleanly when settled!
+  // Limit secondary passes to the current room and avoid nested mirrors.
+  let reflecting=false;
+  function mirror(geometry,room) {
+    const panel=new Reflector(geometry,{
+      color:0x888684, textureWidth:640, textureHeight:480, multisample:0, clipBias:.001
+    });
+    const draw=panel.onBeforeRender.bind(panel);
+    let ready=false;
+    panel.onBeforeRender=(renderer,scn,cam)=>{
+      if(reflecting || scn.overrideMaterial || (ready && scn.userData.moving)) return;
+      const {x,z}=cam.position;
+      if(ready && (room==='bed' ? x>4.95 : x<4.25 || (room==='bath'?z>3.65:z<3.38))) return;
+      reflecting=true;
+      try { draw(renderer,scn,cam); ready=true; }
+      finally { reflecting=false; }
+    };
+    return panel;
+  }
   const frame = dresser.getObjectByName('mirror');
   const glass = frame.children.find(m => m.material === furniture.mirrorGlass && m.position.z > -.208);
-  const reflection = new Reflector(glass.geometry, {
-    color: 0x888684, textureWidth: 640, textureHeight: 426, multisample: 0, clipBias: .001
-  });
-  const origMirrorRender = reflection.onBeforeRender.bind(reflection);
-  let hasInitialReflection = false;
-  reflection.onBeforeRender = (renderer, scn, cam, geo, mat, grp) => {
-    if (scn.overrideMaterial) return; // Skip N8AO depth/normal pre-pass
-    if (scn.userData.moving && hasInitialReflection) return; // Zero mid-drag full-scene re-render stutters!
-    hasInitialReflection = true;
-    origMirrorRender(renderer, scn, cam, geo, mat, grp);
-  };
+  const reflection=mirror(glass.geometry,'bed');
   reflection.position.copy(glass.position);
   reflection.scale.copy(glass.scale);
   frame.remove(glass);
@@ -316,17 +319,26 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   const westStyles = {};
 
   const westWalnut = new THREE.Group();
+  // Use a satin finish on narrow reeds so grazing highlights stay continuous.
+  const backing=new THREE.MeshStandardMaterial({color:0x321e14,roughness:.94});
+  const reed=mats.darkWalnutMat.clone();
+  reed.roughnessMap=null;
+  reed.roughness=.61;
+  reed.normalMap=null;
+  reed.envMapIntensity=.36;
   {
     addBox(westWalnut, 0.035, 3.04, 2.22, mats.wallPlasterMat, 0.018, 1.64, Z_CENTER);
     addBox(westWalnut, 0.045, 3.08, 0.02, mats.brushedBrassMat, 0.022, 1.64, 1.14, false);
     addBox(westWalnut, 0.045, 3.08, 0.02, mats.brushedBrassMat, 0.022, 1.64, 3.38, false);
-    addBox(westWalnut, 0.03, 3.02, 0.024, mats.warmCoveGlow, 0.02, 1.64, 1.16, false);
-    addBox(westWalnut, 0.03, 3.02, 0.024, mats.warmCoveGlow, 0.02, 1.64, 3.36, false);
+    addBox(westWalnut, 0.03, 3.02, 0.024, mats.warmCoveGlow, 0.029, 1.64, 1.16, false);
+    addBox(westWalnut, 0.03, 3.02, 0.024, mats.warmCoveGlow, 0.029, 1.64, 3.36, false);
     for (const [zStart, zEnd] of [[0.46, 1.12], [3.4, 4.06]]) {
-      addBox(westWalnut, 0.032, 3.08, zEnd - zStart, mats.darkWalnutMat, 0.016, 1.64, (zStart + zEnd) * 0.5);
-      for (let fz = zStart + 0.03; fz <= zEnd - 0.02; fz += 0.036) {
-        const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 3.06, 8), mats.darkWalnutMat);
-        flute.position.set(0.034, 1.64, fz);
+      addBox(westWalnut, 0.032, 3.08, zEnd - zStart, backing, 0.016, 1.64, (zStart + zEnd) * 0.5);
+      for (let fz = zStart + 0.03; fz <= zEnd - 0.02; fz += 0.033) {
+        const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.06, 12), reed);
+        flute.position.set(0.032, 1.64, fz);
+        const uv=flute.geometry.attributes.uv;
+        for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getY(i),fz+.085*uv.getX(i));
         westWalnut.add(flute);
       }
       const sz = (zStart + zEnd) * 0.5;
@@ -346,10 +358,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
       sWash.position.set(0.052, 1.68, sz);
       westWalnut.add(sWash);
     }
-    addBox(westWalnut, 0.024, 0.035, 1.4, mats.warmTaupeTrimMat, 0.012, 2.86, 5.05, false);
-    addBox(westWalnut, 0.024, 0.035, 1.4, mats.warmTaupeTrimMat, 0.012, 0.28, 5.05, false);
-    addBox(westWalnut, 0.024, 2.6, 0.035, mats.warmTaupeTrimMat, 0.012, 1.57, 4.36, false);
-    addBox(westWalnut, 0.024, 2.6, 0.035, mats.warmTaupeTrimMat, 0.012, 1.57, 5.74, false);
   }
   suite.add(westWalnut);
   westStyles.walnut = westWalnut;
@@ -361,8 +369,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     wOnyxPlane.rotation.y = Math.PI / 2;
     wOnyxPlane.position.set(0.045, 1.64, Z_CENTER);
     westOnyx.add(wOnyxPlane);
-    addBox(westOnyx, 0.055, 2.6, 0.025, mats.brushedBrassMat, 0.032, 1.64, Z_CENTER - 0.87, false);
-    addBox(westOnyx, 0.055, 2.6, 0.025, mats.brushedBrassMat, 0.032, 1.64, Z_CENTER + 0.87, false);
+    addBox(westOnyx, 0.055, 2.555, 0.025, mats.brushedBrassMat, 0.032, 1.64, Z_CENTER - 0.87, false);
+    addBox(westOnyx, 0.055, 2.555, 0.025, mats.brushedBrassMat, 0.032, 1.64, Z_CENTER + 0.87, false);
     addBox(westOnyx, 0.055, 0.025, 1.76, mats.brushedBrassMat, 0.032, 2.93, Z_CENTER, false);
     addBox(westOnyx, 0.055, 0.025, 1.76, mats.brushedBrassMat, 0.032, 0.35, Z_CENTER, false);
   }
@@ -377,12 +385,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
       const cz = (zMin + zMax) * 0.5;
       addBox(westBoiserie, 0.026, 0.036, w, mats.warmTaupeTrimMat, 0.013, 2.86, cz, false);
       addBox(westBoiserie, 0.026, 0.036, w, mats.warmTaupeTrimMat, 0.013, 0.28, cz, false);
-      addBox(westBoiserie, 0.026, 2.62, 0.036, mats.warmTaupeTrimMat, 0.013, 1.57, zMin, false);
-      addBox(westBoiserie, 0.026, 2.62, 0.036, mats.warmTaupeTrimMat, 0.013, 1.57, zMax, false);
+      addBox(westBoiserie, 0.026, 2.544, 0.036, mats.warmTaupeTrimMat, 0.013, 1.57, zMin, false);
+      addBox(westBoiserie, 0.026, 2.544, 0.036, mats.warmTaupeTrimMat, 0.013, 1.57, zMax, false);
       addBox(westBoiserie, 0.02, 0.014, w - 0.16, mats.brushedBrassMat, 0.014, 2.76, cz, false);
       addBox(westBoiserie, 0.02, 0.014, w - 0.16, mats.brushedBrassMat, 0.014, 0.38, cz, false);
-      addBox(westBoiserie, 0.02, 2.4, 0.014, mats.brushedBrassMat, 0.014, 1.57, zMin + 0.08, false);
-      addBox(westBoiserie, 0.02, 2.4, 0.014, mats.brushedBrassMat, 0.014, 1.57, zMax - 0.08, false);
+      addBox(westBoiserie, 0.02, 2.366, 0.014, mats.brushedBrassMat, 0.014, 1.57, zMin + 0.08, false);
+      addBox(westBoiserie, 0.02, 2.366, 0.014, mats.brushedBrassMat, 0.014, 1.57, zMax - 0.08, false);
     }
   }
   westBoiserie.visible = false;
@@ -396,50 +404,50 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   const wardrobes = buildWardrobes(suite, mats);
   addBox(suite, 0.78, 2.22, 0.04, mats.brushedBrassMat, 5.32, 1.2, 3.58);
-  addBox(suite, 0.7, 2.14, 0.05, mats.mirrorMat, 5.32, 1.2, 3.59, false);
+  const fullLength=mirror(new THREE.PlaneGeometry(.725,2.165),'dress');
+  fullLength.position.set(5.32,1.2,3.604);
+  suite.add(fullLength);
 
-  addCircuitLight('suiteAmbient', 0xffe4bc, 2.4, 6.8, 1.6, 6.3, 2.84, 4.65);
+  addCircuitLight('suiteAmbient', 0xffedd8, 3.2, 6.8, 1.6, 6.3, 2.84, 4.65);
 
   // =========================================================================
   // 7. MASTER SPA BATHROOM ("TOILET" 12'-1" x 11'-0": X 4.70..8.38, Z 0.00..3.36)
   // =========================================================================
   const tub = new THREE.Group();
   tub.position.set(5.76, 0, 0.72);
-  const tubOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.4, 0.58, 36), mats.ceramicWhite);
-  tubOuter.scale.set(1.82, 1, 0.92);
-  tubOuter.position.y = 0.29;
-  tubOuter.castShadow = true;
-  tubOuter.receiveShadow = true;
-  tub.add(tubOuter);
-  const tubInner = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.33, 0.52, 32), new THREE.MeshStandardMaterial({ color: 0xede7de, roughness: 0.18 }));
-  tubInner.scale.set(1.78, 1, 0.86);
-  tubInner.position.y = 0.34;
-  tub.add(tubInner);
+  vessel(tub,mats,.86,.43,.595,.003,.083);
   addLocalStrut(tub, 0, 0, -0.48, 0, 0.84, -0.48, 0.022, mats.brushedBrassMat);
   addLocalStrut(tub, 0, 0.84, -0.48, 0, 0.82, -0.24, 0.018, mats.brushedBrassMat);
   suite.add(tub);
 
   addBox(suite, 1.52, 0.04, 0.08, mats.marbleFloorMat, 7.6, 0.02, 1.42);
-  addBox(suite, 0.08, 0.04, 1.42, mats.marbleFloorMat, 6.85, 0.02, 0.72);
-  addBox(suite, 0.28, 0.01, 0.28, mats.brushedBrassMat, 7.62, 0.008, 0.72, false);
-  addBox(suite, 0.025, 2.38, 1.4, mats.showerGlassMat, 6.85, 1.2, 0.72, false);
-  addBox(suite, 0.82, 2.38, 0.025, mats.showerGlassMat, 7.26, 1.2, 1.42, false);
+  addBox(suite, 0.08, 0.04, 1.36, mats.marbleFloorMat, 6.85, 0.02, 0.70);
+  addBox(suite, 0.32, 0.004, 0.068, mats.brushedBrassMat, 7.62, 0.002, 0.72, false);
+  addBox(suite, 0.025, 2.32, 1.4, mats.showerGlassMat, 6.85, 1.2, 0.72, false);
+  addBox(suite, 0.82, 2.32, 0.025, mats.showerGlassMat, 7.26, 1.2, 1.42, false);
   addBox(suite, 0.035, 2.4, 0.035, mats.brushedBrassMat, 6.85, 1.2, 1.42);
-  addLocalStrut(suite, 7.62, 3.05, 0.72, 7.62, 2.52, 0.72, 0.016, mats.brushedBrassMat);
-  const rainHead = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.025, 24), mats.brushedBrassMat);
+  addLocalStrut(suite, 7.62, 3.245, 0.72, 7.62, 2.51, 0.72, 0.016, mats.brushedBrassMat);
+  const rainHead = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.025, 56), mats.brushedBrassMat);
   rainHead.position.set(7.62, 2.5, 0.72);
   suite.add(rainHead);
-  addBox(suite, 0.12, 0.26, 0.04, mats.brushedBrassMat, 7.62, 1.18, 0.05);
-  addBox(suite, 0.65, 0.02, 0.03, mats.warmCoveGlow, 7.62, 1.62, 0.05, false);
+  for (const x of [7.62,7.76]) {
+    addLocalStrut(suite,x,1.17,.06,x,1.17,.12,.042,mats.brushedBrassMat);
+    addBox(suite,.014,.079,.015,mats.darkBronzeFrame,x,1.197,.124,false);
+  }
+  for(let i=-2;i<=2;i++) addBox(suite,.244,.002,.004,mats.darkBronzeFrame,7.62,.0045,.72+i*.011,false);
+  addBox(suite, 0.268, 0.136, 0.04, mats.brushedBrassMat, 7.69, 1.18, 0.05);
+  addBox(suite,.76,.038,.148,mats.marbleFloorMat,7.62,1.62,.109);
+  addBox(suite,.69,.009,.012,mats.warmCoveGlow,7.62,1.596,.162,false);
 
   const wc = new THREE.Group();
   wc.position.set(4.74, 0, 2.66);
-  const wcBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.34, 24), mats.ceramicWhite);
-  wcBowl.scale.set(1.45, 1, 0.92);
-  wcBowl.position.set(0.32, 0.36, 0);
-  wcBowl.castShadow = true;
-  wc.add(wcBowl);
-  addBox(wc, 0.34, 0.34, 0.36, mats.ceramicWhite, 0.17, 0.36, 0);
+  for (const [y,r,h,finish] of [[.313,.196,.236,mats.ceramicWhite],[.439,.197,.014,mats.warmTaupeTrimMat],[.461,.203,.031,mats.ceramicWhite]]) {
+    const part=new THREE.Mesh(new THREE.CylinderGeometry(r,h>.1?.132:r,h,48),finish);
+    part.position.set(.324,y,0);
+    part.scale.x=1.48;
+    wc.add(part);
+  }
+  addBox(wc,.309,.206,.35,mats.ceramicWhite,.153,.31,0);
   addBox(wc, 0.02, 0.15, 0.22, mats.brushedBrassMat, 0.01, 1.02, 0, false);
   suite.add(wc);
 
@@ -447,17 +455,17 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   vanity.position.set(7.72, 0, 3.02);
   addBox(vanity, 1.24, 0.44, 0.56, mats.darkWalnutMat, 0, 0.62, 0);
   addBox(vanity, 1.28, 0.05, 0.6, mats.marbleFloorMat, 0, 0.86, 0);
-  addBox(vanity, 1.2, 0.02, 0.02, mats.brushedBrassMat, 0, 0.74, -0.29, false);
+  for(const y of [.515,.721]) {
+    addBox(vanity,1.212,.197,.023,mats.wardrobeWoodMat,0,y,-.29);
+    addBox(vanity,.52,.014,.029,mats.brushedBrassMat,0,y+.062,-.314,false);
+  }
+  addBox(vanity,1.19,.012,.018,mats.warmCoveGlow,0,.399,-.24,false);
   const bathOnyx = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 2.9), mats.onyxWaveMat);
   bathOnyx.rotation.y = Math.PI;
   // Sit 10 mm in front of the marble face (world Z 3.325), behind the mirror halo.
   bathOnyx.position.set(0, 1.55, 0.295);
   vanity.add(bathOnyx);
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.14, 28), mats.ceramicWhite);
-  basin.scale.set(1.25, 1, 0.88);
-  basin.position.set(0, 0.95, -0.02);
-  basin.castShadow = true;
-  vanity.add(basin);
+  vessel(vanity,mats,.294,.193,.145,.886,.025);
   addLocalStrut(vanity, 0, 0.88, 0.18, 0, 1.18, 0.18, 0.015, mats.brushedBrassMat);
   addLocalStrut(vanity, 0, 1.16, 0.18, 0, 1.12, 0.04, 0.013, mats.brushedBrassMat);
   const mHalo = new THREE.Mesh(new THREE.CircleGeometry(0.46, 36), mats.warmCoveGlow);
@@ -468,13 +476,13 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   mRim.rotation.y = Math.PI;
   mRim.position.set(0, 1.68, 0.268);
   vanity.add(mRim);
-  const mDisk = new THREE.Mesh(new THREE.CircleGeometry(0.415, 36), mats.mirrorMat);
+  const mDisk = mirror(new THREE.CircleGeometry(.415,80),'bath');
   mDisk.rotation.y = Math.PI;
   mDisk.position.set(0, 1.68, 0.27);
   vanity.add(mDisk);
   suite.add(vanity);
 
-  addCircuitLight('suiteAmbient', 0xffeccf, 2.55, 7.2, 1.6, 6.5, 2.88, 1.7);
+  addCircuitLight('suiteAmbient', 0xfff4e4, 3.25, 7.2, 1.6, 6.5, 2.88, 1.7);
 
   // Dress & Bath Ceilings + Coves + Downlights
   addBox(ceilingGroup, 3.85, 0.18, 6.26, mats.ceilingPlasterMat, 6.55, CEIL_H + 0.08, 3.05, false);
@@ -499,11 +507,13 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [1.94, EYE_H, 3.68], target: [1.85, 1.58, 0.05], showCeiling: true },
     { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.36, 1.38, 3.61], target: [0.29, 1.18, Z_CENTER], showCeiling: true },
     { id: 'dress', name: 'Walk-In Dress', mode: 'walk', pos: [6.32, 1.46, 3.72], target: [6.32, 1.07, 5.78], showCeiling: true },
-    { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.32, EYE_H, 2.75], target: [5.76, 0.96, 0.72], showCeiling: true },
+    { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.18, EYE_H, 3.04], target: [6.17, 1.19, 0.72], showCeiling: true },
     { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [4.2, 9.8, 11.4], target: [4.2, 0.6, 3.05], showCeiling: false },
     { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.11, 1.28, 3.58], target: [.36, .85, Z_CENTER], showCeiling: true },
     { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [3.12,1.26,5.51], target: [.43,.84,4.88], showCeiling: true },
     { id: 'wardrobes', name: 'Side Wardrobes', mode: 'walk', pos: [5.36,1.46,4.54], target: [7.78,1.39,4.54], showCeiling: true },
+    { id:'entry', name:'Entrance Wall', mode:'walk', pos:[2.8,1.46,3.66], target:[2.55,1.49,6.1], showCeiling:true },
+    { id:'basin', name:'Spa Vanity', mode:'walk', pos:[7.08,1.49,1.69], target:[7.73,1.34,3.28], showCeiling:true },
   ];
 
   // Exact CAD Wall & Fixed Architectural Collision AABBs
@@ -516,6 +526,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     new THREE.Box3(new THREE.Vector3(x,0,z), new THREE.Vector3(X,h,Z)));
   furnitureBounds.push(new THREE.Box3(new THREE.Vector3(.06,0,1.36),new THREE.Vector3(.68,.62,3.16)));
   const obstacles = [
+    { minX:4.7,maxX:6.73,minZ:0,maxZ:1.26 },
+    { minX:6.73,maxX:6.97,minZ:0,maxZ:1.55 },
+    { minX:6.86,maxX:7.8,minZ:1.30,maxZ:1.55 },
+    { minX:6.68,maxX:6.98,minZ:2.39,maxZ:3.4 },
+    { minX:7,maxX:8.4,minZ:2.60,maxZ:3.36 },
+    { minX:4.7,maxX:5.49,minZ:2.33,maxZ:2.99 },
     ...furnishings.map(([x,X,z,Z]) => ({minX:x-.09,maxX:X+.09,minZ:z-.09,maxZ:Z+.09})),
     { minX: -.2, maxX: .86, minZ: Z_CENTER-1.06, maxZ: Z_CENTER+1.06 },
     { minX: 4.32, maxX: 4.88, minZ: -0.2, maxZ: 4.55 },
@@ -640,11 +656,21 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     backdropGroup.visible = v;
   }
 
+  detailWalls(suite,ceilingGroup,westWalnut,mats,addBox);
+  for(const group of [suite,ceilingGroup,...Object.values(westStyles)]) {
+    for(const mesh of group.children) {
+      if(mesh.geometry?.type!=='BoxGeometry') continue;
+      if(mesh.material===mats.wallPlasterMat || mesh.material===mats.ceilingPlasterMat) projectFinish(mesh,1.52);
+      if(mesh.material===mats.bathWallMat) projectFinish(mesh,2.38);
+      if(mesh.material===mats.darkWalnutMat) projectFinish(mesh,2.4,true);
+    }
+  }
+
   // Batch fixed joinery within each visibility group without touching click targets.
   for (const group of [suite, ceilingGroup, ...Object.values(westStyles)]) {
     const batches = new Map();
     for (const obj of group.children) {
-      if (!obj.geometry?.isBufferGeometry || obj.geometry.type !== 'BoxGeometry' ||
+      if (!obj.geometry?.isBufferGeometry || (obj.geometry.type !== 'BoxGeometry' && obj.geometry.type !== 'CylinderGeometry') ||
           obj.material.transparent || obj.userData.walkable || obj.children.length) continue;
       const key = obj.material.uuid + obj.castShadow + obj.receiveShadow;
       if (!batches.has(key)) batches.set(key, []);

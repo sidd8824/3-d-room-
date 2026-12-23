@@ -22,3 +22,5 @@ The original bedroom.py generator builds the earlier lighting setup in Onyx-Blen
 ## Material sources
 
 Adapted colour, OpenGL normal and roughness maps from Poly Haven (CC0) include [Cotton Jersey](https://polyhaven.com/a/cotton_jersey), [Poly Wool Herringbone](https://polyhaven.com/a/poly_wool_herringbone), [Black Walnut Veneer 02](https://polyhaven.com/a/black_walnut_veneer_02) and [Wood Floor](https://polyhaven.com/a/wood_floor). The web textures are resized and the textile colours adjusted for the cream and taupe palette.
+
+The interactive wall finishes use adapted [White Plaster 02](https://polyhaven.com/a/white_plaster_02) colour, normal and roughness scans from Poly Haven (CC0). The framed landscape is an original procedural image. The entrance, dressing and spa additions are assembled in Three.js and do not appear in the bedroom-only Blender scene.

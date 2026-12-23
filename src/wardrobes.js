@@ -14,7 +14,10 @@ export function buildWardrobes(parent, mats) {
   const linen = [0xdac4a4,0x64706d,0x433836,0xab7251,0xeee4d4,0x374453].map(color =>
     new THREE.MeshStandardMaterial({color,roughness:.93,side:THREE.DoubleSide}));
   const glass = mats.tintedWardrobeGlass.clone();
-  glass.opacity = .58;
+  glass.opacity = .52;
+  glass.envMapIntensity = .36;
+  glass.roughness = .21;
+  glass.clearcoat = .28;
   glass.depthWrite = false;
   const unit = new THREE.BoxGeometry();
   function group(owner,x=0,y=0,z=0) {
@@ -41,6 +44,19 @@ export function buildWardrobes(parent, mats) {
       if(!mesh.isMesh) continue;
       mesh.updateMatrix();
       const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      // Cut the leaves from continuous veneer sheets at the scale of the cabinet.
+      // Rotate the grain up the doors and keep the drawers horizontal.
+      if(mesh.material===wood || mesh.material===lining) {
+        const {uv,position,normal}=geo.attributes;
+        const upright=mesh.scale.y>.5;
+        const seed=owner.userData.sheet || 0;
+        for(let i=0;i<uv.count;i++){
+          const u=(Math.abs(normal.getX(i))>.5?position.getZ(i)*mesh.scale.z+mesh.position.z:
+            position.getX(i)*mesh.scale.x+mesh.position.x);
+          const v=position.getY(i)*mesh.scale.y+mesh.position.y;
+          uv.setXY(i,(upright?v:u)/2.95+seed*.077,(upright?-u:v)/1.24+seed*.27);
+        }
+      }
       if(!parts.has(mesh.material)) parts.set(mesh.material,[]);
       parts.get(mesh.material).push(geo.applyMatrix4(mesh.matrix));
       owner.remove(mesh);
@@ -91,6 +107,7 @@ export function buildWardrobes(parent, mats) {
   function cabinet(x,z,width,angle,index) {
     const body=group(root,x,0,z);
     body.rotation.y=angle;
+    body.userData.sheet=index;
     const inside=group(body);
     const glazed=[1,2,3,6].includes(index);
     inside.visible=glazed;
@@ -134,14 +151,15 @@ export function buildWardrobes(parent, mats) {
     for(const side of [-1,1]) {
       const hinge=group(body,side*(width/2-.013),0,.014);
       hinge.userData.door=true;
+      hinge.userData.sheet=index+side*.39;
       const w=width/2-.016, mid=-side*w/2;
 
       box(hinge,glazed?glass:wood,mid,1.503,0,w,2.79,.024);
       for(const edge of [-1,1]) {
         box(hinge,gold,mid+edge*(w/2-.006),1.503,.014,.012,2.79,.01);
-        box(hinge,gold,mid,1.503+edge*1.388,.014,w,.014,.01);
+        box(hinge,gold,mid,1.503+edge*1.388,.014,w-.024,.014,.01);
       }
-      box(hinge,gold,-side*(w-.034),1.30,.044,.017,.79,.026);
+      piece(hinge,new RoundedBoxGeometry(.021,.79,.025,2,.006),gold,-side*(w-.034),1.30,.048);
       for(const y of [.94,1.66]) box(hinge,gold,-side*(w-.034),y,.023,.017,.018,.036);
       batch(hinge);
       bay.doors.push({hinge,side});
@@ -150,7 +168,8 @@ export function buildWardrobes(parent, mats) {
   // Leave a closed corner behind the perpendicular runs.
   for(let i=0;i<5;i++) cabinet(5.07+i*.60,5.50,.60,Math.PI,i);
   for(let i=0;i<3;i++) cabinet(7.78,3.91+i*.626,.626,-Math.PI/2,i+5);
-  box(root,wood,8.065,1.46,5.785,.58,2.92,.58);
+  box(root,wood,8.066,1.46,5.787,.578,2.92,.574);
+  batch(root);
 
   function select(bay) {
     if(selected) selected.drawer=null;

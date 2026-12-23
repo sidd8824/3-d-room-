@@ -1,3 +1,4 @@
+import { plaster } from './finishes.js';
 import { veneer as walnutPBR, oak as oakPBR } from './scans.js';
 import floorContactUrl from './textures/floor-contact.png';
 import * as THREE from 'three';
@@ -313,7 +314,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
 
   const marblePBR = derivePBRMaps(marbleImg, {
     maxDim: 640,
-    normalStrength: 0.85,
+    normalStrength: 0.21,
     roughMin: 0.12,
     roughMax: 0.24,
     rx: 2.2,
@@ -323,11 +324,11 @@ export async function createSuiteMaterials(maxAniso = 8) {
 
   const bathMarblePBR = derivePBRMaps(marbleImg, {
     maxDim: 640,
-    normalStrength: 0.85,
-    roughMin: 0.14,
-    roughMax: 0.26,
-    rx: 1.8,
-    ry: 1.4,
+    normalStrength: 0.21,
+    roughMin: 0.33,
+    roughMax: 0.55,
+    rx: 1,
+    ry: 1,
     maxAniso,
   });
 
@@ -398,6 +399,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     roughness: 0.92,
     transparent: true,
     opacity: 0.32,
+    depthWrite: false,
     sheen: 0.6,
     sheenRoughness: 0.65,
     sheenColor: new THREE.Color(0xfff8eb),
@@ -423,7 +425,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     ctx.fillStyle = '#3e3e3e';
     ctx.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y++) {
-      const v = 42 + Math.floor(r() * 44);
+      const v = 88 + Math.floor(r() * 35);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(0, y, 512, 1);
     }
@@ -550,44 +552,10 @@ export async function createSuiteMaterials(maxAniso = 8) {
   });
 
   // 10. FINE VENETIAN PLASTER WALLS & CEILING (Calibrated Albedo — Never Clips to Pure White!)
-  const plasterC = makeCanvas(512, 512);
-  const plasterN = makeCanvas(512, 512);
-  {
-    const ctx = plasterC.getContext('2d');
-    const nctx = plasterN.getContext('2d');
-    const r = mulberry32(314);
-    // Accumulate the plaster variation before quantizing to avoid a repeating
-    // dither grid from stacking low-opacity canvas gradients.
-    const pigment = ctx.createImageData(512,512);
-    const grain = nctx.createImageData(512,512);
-    const wash = new Float32Array(512*512);
-    for (let i=0; i<92; i++) {
-      const cx=r()*512, cy=r()*512, radius=40+r()*85, value=(r()-.5)*3;
-      for(let y=Math.floor(cy-radius); y<cy+radius; y++) {
-        for(let x=Math.floor(cx-radius); x<cx+radius; x++) {
-          const falloff=Math.max(0,1-((x-cx)**2+(y-cy)**2)/(radius*radius));
-          wash[(y&511)*512+(x&511)] += value*falloff*falloff;
-        }
-      }
-    }
-    for(let i=0;i<wash.length;i++){
-      const j=i*4, tint=wash[i]+(r()-.5)*2;
-      pigment.data[j]=221+tint;
-      pigment.data[j+1]=208+tint;
-      pigment.data[j+2]=190+tint;
-      pigment.data[j+3]=255;
-      grain.data[j]=128+(r()-.5)*5;
-      grain.data[j+1]=128+(r()-.5)*5;
-      grain.data[j+2]=grain.data[j+3]=255;
-    }
-    ctx.putImageData(pigment,0,0);
-    nctx.putImageData(grain,0,0);
-  }
   const wallPlasterMat = new THREE.MeshStandardMaterial({
-    map: finalizeTex(plasterC, 1, 1, true, maxAniso),
-    normalMap: finalizeTex(plasterN, 4, 3, false, maxAniso),
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    color: 0xe6dac9,
+    ...plaster,
+    normalScale: new THREE.Vector2(.18,.18),
+    color: 0xe9dbca,
     roughness: 0.88,
     metalness: 0.0,
     envMapIntensity: 0.5,
@@ -601,7 +569,8 @@ export async function createSuiteMaterials(maxAniso = 8) {
   });
 
   const ceilingPlasterMat = new THREE.MeshStandardMaterial({
-    color: 0xe9dfd0,
+    ...plaster, normalScale:new THREE.Vector2(.06,.06),
+    color: 0xfff8ef,
     roughness: 0.9,
     metalness: 0.0,
     envMapIntensity: 0.45,

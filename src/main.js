@@ -1,3 +1,4 @@
+import { passage } from './passage.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -261,6 +262,7 @@ function goToView(viewId, duration = 1.1) {
   tmpCam.lookAt(endTarget);
   const endQuat = tmpCam.quaternion.clone();
 
+  const path = mode==='walk' && v.mode==='walk' ? passage(startPos,endPos) : null;
   mode = v.mode;
   walkVel.set(0, 0, 0);
   scrollVel = 0;
@@ -285,7 +287,8 @@ function goToView(viewId, duration = 1.1) {
     return;
   }
 
-  transition = { startPos, endPos, startQuat, endQuat, elapsed: 0, duration };
+  if(path) duration=Math.max(duration,Math.min(2.9,path.getLength()/3.1));
+  transition = { startPos, endPos, startQuat, endQuat, elapsed: 0, duration, path };
 }
 
 function raycastFloor(clientX, clientY) {
@@ -445,11 +448,13 @@ dom.addEventListener('pointerup', (e) => {
           duration: 1.05,
         };
       } else {
+        const path=passage(camera.position.clone(),targetPos);
         walkGoal = {
+          path,
           start: camera.position.clone(),
           end: targetPos,
           elapsed: 0,
-          duration: THREE.MathUtils.clamp(camera.position.distanceTo(targetPos) / 1.65, 0.32, 3.5),
+          duration: THREE.MathUtils.clamp((path?.getLength() ?? camera.position.distanceTo(targetPos)) / 1.65, 0.32, 3.5),
         };
       }
     }
@@ -781,7 +786,8 @@ function animate(now = performance.now()) {
     transition.elapsed += dt;
     const t = Math.min(1, transition.elapsed / transition.duration);
     const e = ease(t);
-    camera.position.lerpVectors(transition.startPos, transition.endPos, e);
+    if(transition.path) transition.path.getPoint(e,camera.position);
+    else camera.position.lerpVectors(transition.startPos, transition.endPos, e);
     camera.quaternion.slerpQuaternions(transition.startQuat, transition.endQuat, e);
     if (t >= 1) {
       transition = null;
@@ -793,7 +799,8 @@ function animate(now = performance.now()) {
   } else if (walkGoal) {
     walkGoal.elapsed += dt;
     const t = Math.min(1, walkGoal.elapsed / walkGoal.duration);
-    camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
+    if(walkGoal.path) walkGoal.path.getPoint(ease(t),camera.position);
+    else camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
     world.clampWalkPosition(camera.position);
     if (t >= 1) walkGoal = null;
   } else if (mode === 'walk') {
@@ -869,7 +876,7 @@ function animate(now = performance.now()) {
   if(wardrobes.update(dt)) moving=true;
 
   // Single unified pipeline: ZERO colour/brightness/AO/bloom fluctuation between moving & still!
-  // Only the Wave Dresser mirror reflection refreshes on settle so movement stays stutter-free.
+  // Room reflections refresh on settle so movement stays stutter-free.
   if (moving) {
     scene.userData.moving = true;
     settleAt = now + 140;
