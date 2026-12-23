@@ -10,10 +10,11 @@ const outPublic = path.join(outPublicDir, 'index.html');
 const result = await esbuild.build({
   entryPoints: [path.join(root, 'src/main.js')],
   bundle: true,
+  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl' },
   minify: true,
   format: 'esm',
   write: false,
-  target: ['es2020'],
+  target: ['es2022'],
 });
 
 const js = result.outputFiles[0].text;

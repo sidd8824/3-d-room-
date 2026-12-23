@@ -1,29 +1,169 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createSuiteMaterials } from './materials.js';
 import { buildMasterSuite, EYE_H } from './suiteScene.js';
 
+// Custom Warm Villa 512 Interior HDR IBL Environment (replaces sterile grey RoomEnvironment!)
+function createVillaEnvironment(renderer) {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x2a2118);
+
+  // Warm cream plaster ceiling & walls bounce enclosure
+  const roomBox = new THREE.Mesh(
+    new THREE.BoxGeometry(14, 9, 14),
+    new THREE.MeshBasicMaterial({ color: 0x5c4b3a, side: THREE.BackSide })
+  );
+  envScene.add(roomBox);
+
+  // Bright warm ceiling bounce panel
+  const ceilBounce = new THREE.Mesh(
+    new THREE.PlaneGeometry(11, 11),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.12, 0.96) })
+  );
+  ceilBounce.rotation.x = Math.PI / 2;
+  ceilBounce.position.set(0, 4.3, 0);
+  envScene.add(ceilBounce);
+
+  // Golden overhead chandelier HDR light disc (gives rich golden reflections on brass & crystal!)
+  const chDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(2.6, 32),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.2, 1.85) })
+  );
+  chDisc.rotation.x = Math.PI / 2;
+  chDisc.position.set(0.5, 4.15, 0);
+  envScene.add(chDisc);
+
+  // Bright sunlit North window HDR softbox (-Z direction)
+  const winBox = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.5, 4.2),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(5.5, 5.1, 4.3) })
+  );
+  winBox.position.set(0, 0.5, -6.8);
+  envScene.add(winBox);
+
+  // Glowing golden-amber Onyx Wave HDR wall bounce (+X direction)
+  const onyxBox = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.2, 4.4),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.1, 0.92) })
+  );
+  onyxBox.rotation.y = -Math.PI / 2;
+  onyxBox.position.set(6.8, 0.4, 0);
+  envScene.add(onyxBox);
+
+  // Warm oak floor bounce
+  const floorBounce = new THREE.Mesh(
+    new THREE.PlaneGeometry(13, 13),
+    new THREE.MeshBasicMaterial({ color: 0x3b2a1c })
+  );
+  floorBounce.rotation.x = -Math.PI / 2;
+  floorBounce.position.set(0, -4.3, 0);
+  envScene.add(floorBounce);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(envScene, 0.045).texture;
+  pmrem.dispose();
+  return envTex;
+}
+
+// Architectural Interior Photography Post-Grading Shader (subtle lens vignette + filmic clarity)
+const ArchPhotoGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uVignette: { value: 0.22 },
+    uContrast: { value: 1.045 },
+    uWarmth: { value: 0.018 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uVignette;
+    uniform float uContrast;
+    uniform float uWarmth;
+    varying vec2 vUv;
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 c = tex.rgb;
+
+      // Subtle warm golden-hour color harmony in midtones/highlights
+      c.r *= (1.0 + uWarmth);
+      c.b *= (1.0 - uWarmth * 0.75);
+
+      // Gentle photographic micro-contrast curve (applied in linear space gently)
+      c = max(vec3(0.0), (c - 0.18) * uContrast + 0.18);
+
+      // Subtle architectural wide-angle lens vignette
+      vec2 d = (vUv - 0.5) * vec2(1.25, 1.0);
+      float vig = smoothstep(0.95, 0.28, dot(d, d));
+      c *= mix(1.0 - uVignette, 1.0, vig);
+
+      gl_FragColor = vec4(c, tex.a);
+    }
+  `,
+};
+
 const container = document.getElementById('viewport');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  preserveDrawingBuffer: true,
+  powerPreference: 'high-performance',
+});
+const pixelRatio = Math.min(window.devicePixelRatio, 2);
+renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 0.92;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xebe4da);
-
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.46;
+scene.environment = createVillaEnvironment(renderer);
+scene.environmentIntensity = 0.62;
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 120);
 
-const mats = createSuiteMaterials();
-const world = buildMasterSuite(scene, mats);
+// --- HDR HALF-FLOAT MSAA COMPOSER + UNREAL BLOOM + FILMIC GRADING ---
+const renderTarget = new THREE.WebGLRenderTarget(
+  window.innerWidth * pixelRatio,
+  window.innerHeight * pixelRatio,
+  { type: THREE.HalfFloatType, samples: 4 }
+);
+const composer = new EffectComposer(renderer, renderTarget);
+composer.setPixelRatio(pixelRatio);
+composer.setSize(window.innerWidth, window.innerHeight);
+
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.34, // strength (silky photographic light bloom)
+  0.66, // radius (soft wide architectural glow)
+  0.92  // threshold (only true HDR emitters bloom!)
+);
+const gradePass = new ShaderPass(ArchPhotoGradeShader);
+const outputPass = new OutputPass();
+
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(gradePass);
+composer.addPass(outputPass);
+
+// Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
+const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+const mats = await createSuiteMaterials(maxAniso);
+const world = buildMasterSuite(scene, mats, (bloomStrength) => {
+  bloomPass.strength = bloomStrength;
+});
 
 // --- CLICK-TO-WALK PULSING FLOOR RETICLE ---
 const reticleGroup = new THREE.Group();
@@ -384,14 +524,13 @@ document.querySelectorAll('[data-mood]').forEach((btn) => {
   btn.addEventListener('click', () => applyMood(btn.dataset.mood));
 });
 
-// Quick cycle mood button in toolbar
 const moodCycle = ['day', 'golden', 'evening', 'night'];
 lightingBtn.addEventListener('click', () => {
   const next = moodCycle[(moodCycle.indexOf(lightingMode) + 1) % moodCycle.length];
   applyMood(next);
 });
 
-// Individual Light Circuit Toggles (Chandelier / Onyx Wall / Pendants / Coves)
+// Individual Light Circuit Toggles
 document.querySelectorAll('[data-circuit]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const isNowOn = !btn.classList.contains('active');
@@ -447,7 +586,7 @@ function stopTour() {
 tourBtn.addEventListener('click', () => (tourRunning ? stopTour() : startTour()));
 
 function takeScreenshot() {
-  renderer.render(scene, camera);
+  composer.render();
   const a = document.createElement('a');
   a.download = `villa-512-onyx-wave-${activeViewId}.png`;
   a.href = renderer.domElement.toDataURL('image/png');
@@ -482,9 +621,13 @@ function updateMinimapMarker() {
 }
 
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
 });
 
 // Start in the finalized "Onyx Wave Wall" hero view!
@@ -576,7 +719,7 @@ function animate(now = performance.now()) {
   }
 
   updateMinimapMarker();
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 animate();

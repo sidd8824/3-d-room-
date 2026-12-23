@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import onyxWaveUrl from './textures/onyx-wave.jpg';
+import carvedWalnutUrl from './textures/carved-walnut.jpg';
+import walnutWoodUrl from './textures/walnut-wood.jpg';
+import oakFloorUrl from './textures/oak-floor.jpg';
+import gardenViewUrl from './textures/garden-view.jpg';
+import linenDrapeUrl from './textures/linen-drape.jpg';
+import calacattaMarbleUrl from './textures/calacatta-marble.jpg';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -7,15 +14,24 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function finalizeTex(canvas, rx = 1, ry = 1, isColor = true) {
+function finalizeTex(canvas, rx = 1, ry = 1, isColor = true, maxAniso = 8) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = maxAniso;
   tex.needsUpdate = true;
   return tex;
+}
+
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
 }
 
 function mulberry32(seed) {
@@ -29,576 +45,579 @@ function mulberry32(seed) {
   };
 }
 
-// Smooth value noise for organic backlit Onyx Wave veining
-function createNoise2D(seed) {
-  const r = mulberry32(seed);
-  const size = 64;
-  const grid = new Float32Array(size * size);
-  for (let i = 0; i < grid.length; i++) grid[i] = r();
-  const sample = (x, y) => {
-    const xi = Math.floor(x);
-    const yi = Math.floor(y);
-    const xf = x - xi;
-    const yf = y - yi;
-    const u = xf * xf * (3 - 2 * xf);
-    const v = yf * yf * (3 - 2 * yf);
-    const x0 = ((xi % size) + size) % size;
-    const x1 = (x0 + 1) % size;
-    const y0 = ((yi % size) + size) % size;
-    const y1 = (y0 + 1) % size;
-    const n00 = grid[y0 * size + x0];
-    const n10 = grid[y0 * size + x1];
-    const n01 = grid[y1 * size + x0];
-    const n11 = grid[y1 * size + x1];
-    return (n00 * (1 - u) + n10 * u) * (1 - v) + (n01 * (1 - u) + n11 * u) * v;
+// Compute pixel-accurate tangent-space Normal + Roughness (+ optional HDR Emissive) maps from real photo textures
+function derivePBRMaps(img, opts = {}) {
+  const {
+    maxDim = 512,
+    normalStrength = 2.0,
+    roughMin = 0.22,
+    roughMax = 0.52,
+    invertRough = true, // darker crevices = rougher, brighter ridges = smoother
+    extractOnyxEmissive = false,
+    rx = 1,
+    ry = 1,
+    maxAniso = 8,
+  } = opts;
+
+  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const W = Math.max(64, Math.round(img.width * scale));
+  const H = Math.max(64, Math.round(img.height * scale));
+
+  const srcC = makeCanvas(W, H);
+  const sCtx = srcC.getContext('2d');
+  sCtx.drawImage(img, 0, 0, W, H);
+  const src = sCtx.getImageData(0, 0, W, H).data;
+
+  // Luminance height buffer
+  const lum = new Float32Array(W * H);
+  for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+    lum[i] = (src[p] * 0.299 + src[p + 1] * 0.587 + src[p + 2] * 0.114) / 255;
+  }
+
+  const normC = makeCanvas(W, H);
+  const nCtx = normC.getContext('2d');
+  const nImg = nCtx.createImageData(W, H);
+
+  const roughC = makeCanvas(W, H);
+  const rCtx = roughC.getContext('2d');
+  const rImg = rCtx.createImageData(W, H);
+
+  let emisC = null;
+  let eCtx = null;
+  let eImg = null;
+  if (extractOnyxEmissive) {
+    emisC = makeCanvas(W, H);
+    eCtx = emisC.getContext('2d');
+    eImg = eCtx.createImageData(W, H);
+  }
+
+  const at = (x, y) => lum[((y + H) % H) * W + ((x + W) % W)];
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const p = i * 4;
+
+      // 3x3 Sobel normal derivation
+      const tl = at(x - 1, y - 1);
+      const t = at(x, y - 1);
+      const tr = at(x + 1, y - 1);
+      const l = at(x - 1, y);
+      const r = at(x + 1, y);
+      const bl = at(x - 1, y + 1);
+      const b = at(x, y + 1);
+      const br = at(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * normalStrength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * normalStrength;
+      const dz = 1.0;
+      const invLen = 1 / Math.hypot(dx, dy, dz);
+
+      nImg.data[p] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 3] = 255;
+
+      // Physically plausible micro-roughness map
+      const hVal = invertRough ? 1 - lum[i] : lum[i];
+      const rv = Math.round((roughMin + hVal * (roughMax - roughMin)) * 255);
+      rImg.data[p] = rv;
+      rImg.data[p + 1] = rv;
+      rImg.data[p + 2] = rv;
+      rImg.data[p + 3] = 255;
+
+      // Dedicated HDR Onyx Wave Backlight Emissive Extractor:
+      // Isolates the glowing golden-amber translucent veins & soft warm glow halo around them!
+      if (eImg) {
+        const cr = src[p] / 255;
+        const cg = src[p + 1] / 255;
+        const cb = src[p + 2] / 255;
+        // Warm golden luminance emphasizes bright honey/amber veins over darker caramel stone
+        const warmLum = cr * 0.58 + cg * 0.34 + cb * 0.08;
+        const warmth = Math.max(0, cr - cb * 0.85);
+        // Bright glowing fissure core (above 0.70) + soft translucent stone transmission
+        const core = Math.pow(Math.max(0, (warmLum - 0.54) / 0.46), 1.9);
+        const halo = Math.pow(Math.max(0, (warmLum - 0.34) / 0.66), 2.2) * (0.45 + warmth * 0.9);
+        const eR = Math.min(255, Math.round((core * 1.15 + halo * 0.52) * 255));
+        const eG = Math.min(255, Math.round((core * 0.88 + halo * 0.31) * 255));
+        const eB = Math.min(255, Math.round((core * 0.44 + halo * 0.09) * 255));
+        eImg.data[p] = eR;
+        eImg.data[p + 1] = eG;
+        eImg.data[p + 2] = eB;
+        eImg.data[p + 3] = 255;
+      }
+    }
+  }
+
+  nCtx.putImageData(nImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  if (eCtx && eImg) eCtx.putImageData(eImg, 0, 0);
+
+  const albedoTex = new THREE.Texture(img);
+  albedoTex.wrapS = THREE.RepeatWrapping;
+  albedoTex.wrapT = THREE.RepeatWrapping;
+  albedoTex.repeat.set(rx, ry);
+  albedoTex.colorSpace = THREE.SRGBColorSpace;
+  albedoTex.anisotropy = maxAniso;
+  albedoTex.needsUpdate = true;
+
+  return {
+    map: albedoTex,
+    normalMap: finalizeTex(normC, rx, ry, false, maxAniso),
+    roughnessMap: finalizeTex(roughC, rx, ry, false, maxAniso),
+    emissiveMap: emisC ? finalizeTex(emisC, rx, ry, true, maxAniso) : null,
   };
-  return (x, y) =>
-    sample(x, y) * 0.55 +
-    sample(x * 2.07 + 13.1, y * 2.07 + 7.4) * 0.28 +
-    sample(x * 4.19 + 29.7, y * 4.19 + 19.3) * 0.17;
 }
 
-export function createSuiteMaterials() {
-  // =========================================================================
-  // 1. HERO BACKLIT "ONYX WAVE" FEATURE WALL (Diffuse + Emissive + Bump + Roughness)
-  // Diagonal sweeping translucent amber-honey onyx bands with luminous golden wave veins
-  // =========================================================================
-  function createOnyxWaveMaps() {
-    const W = 1024;
-    const H = 1024;
-    const diffC = makeCanvas(W, H);
-    const emisC = makeCanvas(W, H);
-    const bumpC = makeCanvas(W, H);
+export async function createSuiteMaterials(maxAniso = 8) {
+  // Load all 7 bespoke photorealistic architectural textures in parallel
+  const [
+    onyxImg,
+    carvedImg,
+    walnutImg,
+    oakImg,
+    gardenImg,
+    linenImg,
+    marbleImg,
+  ] = await Promise.all([
+    loadImage(onyxWaveUrl),
+    loadImage(carvedWalnutUrl),
+    loadImage(walnutWoodUrl),
+    loadImage(oakFloorUrl),
+    loadImage(gardenViewUrl),
+    loadImage(linenDrapeUrl),
+    loadImage(calacattaMarbleUrl),
+  ]);
 
-    const dCtx = diffC.getContext('2d');
-    const eCtx = emisC.getContext('2d');
-    const bCtx = bumpC.getContext('2d');
-
-    const dImg = dCtx.createImageData(W, H);
-    const eImg = eCtx.createImageData(W, H);
-    const bImg = bCtx.createImageData(W, H);
-
-    const noiseA = createNoise2D(512);
-    const noiseB = createNoise2D(824);
-
-    // Sweeping wave curves running diagonally from upper-left to lower-right
-    // matching "Villa 512 / Master bedroom concepts — A Onyx wave"
-    const waves = [
-      { offset: -0.26, amp1: 0.085, amp2: 0.032, freq1: 2.35, phase: 0.4, width: 0.024, power: 1.0 },
-      { offset: -0.04, amp1: 0.105, amp2: 0.038, freq1: 2.15, phase: 1.15, width: 0.028, power: 1.18 },
-      { offset: 0.18, amp1: 0.095, amp2: 0.035, freq1: 2.45, phase: 1.9, width: 0.024, power: 0.92 },
-      { offset: 0.42, amp1: 0.075, amp2: 0.028, freq1: 2.6, phase: 2.5, width: 0.02, power: 0.72 },
-    ];
-
-    for (let y = 0; y < H; y++) {
-      const v = y / H; // 0 = top, 1 = bottom
-      for (let x = 0; x < W; x++) {
-        const u = x / W; // 0 = left (North), 1 = right (South)
-        const idx = (y * W + x) * 4;
-
-        // Organic mineral turbulence
-        const n1 = noiseA(u * 5.2, v * 4.4);
-        const n2 = noiseB(u * 11.5 + n1 * 1.4, v * 10.5 - n1 * 1.1);
-        const fine = noiseA(u * 26.0 + n2 * 0.8, v * 24.0);
-
-        // Diagonal coordinate sweeping from upper-left (0,0) toward lower-right (1,1)
-        const diag = (v - 0.12) - u * 0.72 + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.045;
-
-        // Layered mineral strata bands
-        const strata = Math.sin(diag * 21.0 + n1 * 4.2 + n2 * 1.8) * 0.5 + 0.5;
-        const softBand = Math.sin(diag * 9.5 + n1 * 2.5) * 0.5 + 0.5;
-
-        // Compute luminous backlit wave fissures & soft translucent halos
-        let glowCore = 0;
-        let glowHalo = 0;
-        let ridgeBump = 0;
-        for (let w = 0; w < waves.length; w++) {
-          const wv = waves[w];
-          const curve =
-            wv.offset +
-            Math.sin(u * Math.PI * wv.freq1 + wv.phase) * wv.amp1 +
-            Math.cos(u * Math.PI * (wv.freq1 * 2.1) - wv.phase * 0.7) * wv.amp2 +
-            (n1 - 0.5) * 0.08 +
-            (n2 - 0.5) * 0.025;
-          const dist = Math.abs((v - 0.52) - (u - 0.45) * 0.78 - curve);
-          const core = Math.exp(-(dist * dist) / (wv.width * wv.width * 0.34)) * wv.power;
-          const halo = Math.exp(-(dist * dist) / (wv.width * wv.width * 5.8)) * wv.power;
-          glowCore = Math.max(glowCore, core);
-          glowHalo = Math.max(glowHalo, halo);
-          // Slight sculpted stone terrace ridge beside each wave
-          const signed = (v - 0.52) - (u - 0.45) * 0.78 - curve;
-          ridgeBump += Math.tanh(signed * 28.0) * 0.18;
-        }
-
-        // Subtle warm backlighting gradient (slightly brighter toward center & edges behind stone)
-        const centerBacklight = 0.48 + 0.52 * Math.exp(-((u - 0.5) * (u - 0.5) * 1.9 + (v - 0.45) * (v - 0.45) * 1.5));
-        const translucent = Math.min(1.0, glowHalo * 0.72 + softBand * 0.22 * centerBacklight + (1 - strata) * 0.12);
-
-        // Rich honey-amber / cream-quartz / deep-caramel stone palette
-        // Base stone blends warm cream-ivory (#ebd7bc), honey caramel (#c48445), deep umber vein (#7d451e)
-        let r = 136 + softBand * 56 + strata * 34 + (fine - 0.5) * 18;
-        let g = 86 + softBand * 48 + strata * 32 + (fine - 0.5) * 14;
-        let b = 46 + softBand * 34 + strata * 28 + (fine - 0.5) * 10;
-
-        // Add cream alabaster clouds
-        const cloud = Math.pow(Math.max(0, n1 * 0.7 + n2 * 0.3 - 0.42) / 0.58, 1.5);
-        r = r * (1 - cloud * 0.45) + 244 * (cloud * 0.45);
-        g = g * (1 - cloud * 0.45) + 225 * (cloud * 0.45);
-        b = b * (1 - cloud * 0.45) + 196 * (cloud * 0.45);
-
-        // Warm backlit amber wash around the luminous waves
-        r = Math.min(255, r + glowHalo * 88 + glowCore * 115);
-        g = Math.min(255, g + glowHalo * 52 + glowCore * 108);
-        b = Math.min(255, b + glowHalo * 12 + glowCore * 76);
-
-        // Subtle dark amber mineral cracks in thick areas
-        const darkVein = Math.pow(Math.max(0, 1 - Math.abs(Math.sin(diag * 16 + n2 * 5.2)) * 8), 2) * (1 - glowCore);
-        r *= 1 - darkVein * 0.28;
-        g *= 1 - darkVein * 0.32;
-        b *= 1 - darkVein * 0.35;
-
-        dImg.data[idx] = Math.max(0, Math.min(255, r));
-        dImg.data[idx + 1] = Math.max(0, Math.min(255, g));
-        dImg.data[idx + 2] = Math.max(0, Math.min(255, b));
-        dImg.data[idx + 3] = 255;
-
-        // Emissive map: glowing golden-amber veins + soft warm translucent honey-stone bleed
-        const eR = Math.min(255, translucent * 110 + glowHalo * 125 + glowCore * 255);
-        const eG = Math.min(255, translucent * 62 + glowHalo * 78 + glowCore * 218);
-        const eB = Math.min(255, translucent * 18 + glowHalo * 24 + glowCore * 124);
-        eImg.data[idx] = eR;
-        eImg.data[idx + 1] = eG;
-        eImg.data[idx + 2] = eB;
-        eImg.data[idx + 3] = 255;
-
-        // Bump map: terraced organic stone wave contours + subtle mineral grain
-        const bv = Math.max(0, Math.min(255, 128 + ridgeBump * 55 + strata * 22 + (fine - 0.5) * 14 - glowCore * 42));
-        bImg.data[idx] = bv;
-        bImg.data[idx + 1] = bv;
-        bImg.data[idx + 2] = bv;
-        bImg.data[idx + 3] = 255;
-      }
-    }
-
-    dCtx.putImageData(dImg, 0, 0);
-    eCtx.putImageData(eImg, 0, 0);
-    bCtx.putImageData(bImg, 0, 0);
-
-    const diffTex = new THREE.CanvasTexture(diffC);
-    diffTex.colorSpace = THREE.SRGBColorSpace;
-    diffTex.anisotropy = 8;
-
-    const emisTex = new THREE.CanvasTexture(emisC);
-    emisTex.colorSpace = THREE.SRGBColorSpace;
-    emisTex.anisotropy = 8;
-
-    const bumpTex = new THREE.CanvasTexture(bumpC);
-    bumpTex.anisotropy = 8;
-
-    return { diffTex, emisTex, bumpTex };
-  }
-
-  const onyxWaveMaps = createOnyxWaveMaps();
+  // 1. HERO BACKLIT "ONYX WAVE" FEATURE WALL (Photorealistic Albedo + Derived HDR Emissive + Normal + Roughness)
+  const onyxPBR = derivePBRMaps(onyxImg, {
+    maxDim: 768,
+    normalStrength: 1.5,
+    roughMin: 0.1,
+    roughMax: 0.28,
+    extractOnyxEmissive: true,
+    rx: 1,
+    ry: 1,
+    maxAniso,
+  });
+  onyxPBR.map.wrapS = onyxPBR.map.wrapT = THREE.ClampToEdgeWrapping;
+  onyxPBR.emissiveMap.wrapS = onyxPBR.emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
+  onyxPBR.normalMap.wrapS = onyxPBR.normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  onyxPBR.roughnessMap.wrapS = onyxPBR.roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
 
   const onyxWaveMat = new THREE.MeshPhysicalMaterial({
-    map: onyxWaveMaps.diffTex,
-    emissive: new THREE.Color(0xffb554),
-    emissiveMap: onyxWaveMaps.emisTex,
-    emissiveIntensity: 0.92,
-    bumpMap: onyxWaveMaps.bumpTex,
-    bumpScale: 0.016,
-    roughness: 0.22,
+    map: onyxPBR.map,
+    normalMap: onyxPBR.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: onyxPBR.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.03,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.11,
+    emissive: new THREE.Color(0xffb85c),
+    emissiveMap: onyxPBR.emissiveMap,
+    emissiveIntensity: 1.48,
+    envMapIntensity: 1.25,
+  });
+
+  // 2. RICH DARK WALNUT VENEER (Fluted 3D Reeds, Doors, Built-in Wardrobes)
+  const walnutPBR = derivePBRMaps(walnutImg, {
+    maxDim: 512,
+    normalStrength: 1.8,
+    roughMin: 0.28,
+    roughMax: 0.48,
+    rx: 1,
+    ry: 2,
+    maxAniso,
+  });
+  const darkWalnutMat = new THREE.MeshPhysicalMaterial({
+    map: walnutPBR.map,
+    normalMap: walnutPBR.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: walnutPBR.roughnessMap,
+    roughness: 1.0,
     metalness: 0.04,
-    clearcoat: 0.58,
-    clearcoatRoughness: 0.16,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.36,
+    color: 0xdccbc0,
+    envMapIntensity: 1.0,
   });
 
-  // =========================================================================
-  // 2. RICH DARK WALNUT / TEAK WOOD GRAIN (Fluted Panels, Doors, Wardrobes)
-  // =========================================================================
-  function createWalnutTex(baseR, baseG, baseB, seed, rx = 1, ry = 1) {
-    const c = makeCanvas(512, 1024);
-    const b = makeCanvas(512, 1024);
-    const ctx = c.getContext('2d');
-    const bctx = b.getContext('2d');
-    const r = mulberry32(seed);
-    ctx.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
-    ctx.fillRect(0, 0, 512, 1024);
-    bctx.fillStyle = '#808080';
-    bctx.fillRect(0, 0, 512, 1024);
-
-    for (let i = 0; i < 180; i++) {
-      const x = r() * 512;
-      const w = 1.2 + r() * 4.5;
-      const dark = r() > 0.38;
-      ctx.fillStyle = dark ? `rgba(26,14,6,${0.12 + r() * 0.22})` : `rgba(170,122,74,${0.08 + r() * 0.14})`;
-      ctx.fillRect(x, 0, w, 1024);
-      bctx.fillStyle = dark ? 'rgba(40,40,40,0.28)' : 'rgba(205,205,205,0.2)';
-      bctx.fillRect(x, 0, w, 1024);
-    }
-    // Subtle cathedral grain arcs
-    for (let k = 0; k < 28; k++) {
-      const gx = r() * 512;
-      ctx.strokeStyle = 'rgba(28,15,6,0.16)';
-      ctx.lineWidth = 1.2 + r() * 1.8;
-      ctx.beginPath();
-      for (let y = 0; y <= 1024; y += 32) {
-        const dx = Math.sin(y * 0.008 + k) * 14;
-        if (y === 0) ctx.moveTo(gx + dx, y);
-        else ctx.lineTo(gx + dx, y);
-      }
-      ctx.stroke();
-    }
-    return {
-      map: finalizeTex(c, rx, ry, true),
-      bump: finalizeTex(b, rx, ry, false),
-    };
-  }
-
-  const darkWalnut = createWalnutTex(104, 68, 41, 141, 1, 1);
-  const mediumWalnut = createWalnutTex(130, 88, 54, 242, 1.5, 1.5);
-
-  const darkWalnutMat = new THREE.MeshStandardMaterial({
-    map: darkWalnut.map,
-    bumpMap: darkWalnut.bump,
-    bumpScale: 0.012,
-    roughness: 0.44,
+  const wardrobeWoodMat = new THREE.MeshPhysicalMaterial({
+    map: walnutPBR.map,
+    normalMap: walnutPBR.normalMap,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughnessMap: walnutPBR.roughnessMap,
+    roughness: 1.0,
     metalness: 0.05,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.32,
+    color: 0xeddcd0,
+    envMapIntensity: 1.05,
   });
 
-  // Ornate Carved Walnut Vertical Relief Border Strip (flanking outer edges of fluted walnut!)
-  const carvedC = makeCanvas(256, 1024);
-  const carvedB = makeCanvas(256, 1024);
-  {
-    const ctx = carvedC.getContext('2d');
-    const bctx = carvedB.getContext('2d');
-    ctx.fillStyle = '#56361f';
-    ctx.fillRect(0, 0, 256, 1024);
-    bctx.fillStyle = '#484848';
-    bctx.fillRect(0, 0, 256, 1024);
-
-    // Outer recessed wood stile frame
-    ctx.strokeStyle = '#7c5230';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(12, 8, 232, 1008);
-    bctx.strokeStyle = '#d8d8d8';
-    bctx.lineWidth = 16;
-    bctx.strokeRect(12, 8, 232, 1008);
-
-    // Repeating carved palace floral/arabesque scroll medallions vertically
-    const step = 128;
-    for (let row = 0; row < 8; row++) {
-      const cy = row * step + step * 0.5;
-      const cx = 128;
-      // Diamond & floral scroll
-      for (const [targetCtx, strokeCol, fillCol, lw] of [
-        [ctx, '#8b6039', '#6e4727', 6],
-        [bctx, '#f2f2f2', '#bcbcbc', 8],
-      ]) {
-        targetCtx.strokeStyle = strokeCol;
-        targetCtx.fillStyle = fillCol;
-        targetCtx.lineWidth = lw;
-        targetCtx.beginPath();
-        targetCtx.moveTo(cx, cy - 48);
-        targetCtx.quadraticCurveTo(cx + 58, cy, cx, cy + 48);
-        targetCtx.quadraticCurveTo(cx - 58, cy, cx, cy - 48);
-        targetCtx.fill();
-        targetCtx.stroke();
-
-        // Petals / acanthus scrolls
-        for (let p = 0; p < 8; p++) {
-          const a = (p / 8) * Math.PI * 2;
-          targetCtx.beginPath();
-          targetCtx.ellipse(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26, 14, 7, a, 0, Math.PI * 2);
-          targetCtx.stroke();
-        }
-        targetCtx.beginPath();
-        targetCtx.arc(cx, cy, 11, 0, Math.PI * 2);
-        targetCtx.fill();
-        targetCtx.stroke();
-      }
-    }
-  }
+  // 3. ORNATE CARVED WALNUT VERTICAL RELIEF COLUMNS (Strong Real Relief Normal Map!)
+  const carvedPBR = derivePBRMaps(carvedImg, {
+    maxDim: 640,
+    normalStrength: 3.4,
+    roughMin: 0.3,
+    roughMax: 0.62,
+    rx: 1,
+    ry: 2.6,
+    maxAniso,
+  });
   const carvedWalnutMat = new THREE.MeshStandardMaterial({
-    map: finalizeTex(carvedC, 1, 1.5, true),
-    bumpMap: finalizeTex(carvedB, 1, 1.5, false),
-    bumpScale: 0.032,
-    roughness: 0.48,
-    metalness: 0.06,
+    map: carvedPBR.map,
+    normalMap: carvedPBR.normalMap,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughnessMap: carvedPBR.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.05,
+    color: 0xdac8ba,
+    envMapIntensity: 0.95,
   });
 
-  // =========================================================================
-  // 3. FLOORS (Warm Oak Parquet [Default] · Walnut Herringbone · Cream Calacatta Marble)
-  // =========================================================================
-  function createWoodFloorTex(r0, g0, b0, herringbone = false, seed = 412) {
-    const c = makeCanvas(1024, 1024);
-    const b = makeCanvas(1024, 1024);
-    const ctx = c.getContext('2d');
-    const bctx = b.getContext('2d');
-    const r = mulberry32(seed);
-    ctx.fillStyle = `rgb(${r0},${g0},${b0})`;
+  // 4. EUROPEAN WARM HONEY-OAK WIDE-PLANK FLOORING + WALNUT HERRINGBONE + CALACATTA MARBLE
+  const oakPBR = derivePBRMaps(oakImg, {
+    maxDim: 640,
+    normalStrength: 1.7,
+    roughMin: 0.26,
+    roughMax: 0.46,
+    rx: 2.2,
+    ry: 3.0,
+    maxAniso,
+  });
+
+  // Derived darker walnut herringbone variation canvas for the floor switcher
+  const herrC = makeCanvas(1024, 1024);
+  {
+    const ctx = herrC.getContext('2d');
+    const r = mulberry32(519);
+    ctx.fillStyle = '#735035';
     ctx.fillRect(0, 0, 1024, 1024);
-    bctx.fillStyle = '#a0a0a0';
-    bctx.fillRect(0, 0, 1024, 1024);
-
-    if (herringbone) {
-      const cols = 8;
-      const rows = 16;
-      const cw = 1024 / cols;
-      const rh = 1024 / rows;
-      for (let col = 0; col < cols; col++) {
-        for (let row = 0; row < rows; row++) {
-          const v = (r() - 0.5) * 22;
-          const x = col * cw;
-          const y = row * rh;
-          ctx.fillStyle = `rgb(${(r0 + v) | 0},${(g0 + v * 0.8) | 0},${(b0 + v * 0.65) | 0})`;
-          ctx.beginPath();
-          const slope = col % 2 === 0 ? rh * 0.48 : -rh * 0.48;
-          ctx.moveTo(x, y);
-          ctx.lineTo(x + cw, y + slope);
-          ctx.lineTo(x + cw, y + rh + slope);
-          ctx.lineTo(x, y + rh);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(42,26,14,0.34)';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          bctx.strokeStyle = '#383838';
-          bctx.lineWidth = 2;
-          bctx.beginPath();
-          bctx.moveTo(x, y);
-          bctx.lineTo(x + cw, y + slope);
-          bctx.lineTo(x + cw, y + rh + slope);
-          bctx.lineTo(x, y + rh);
-          bctx.closePath();
-          bctx.stroke();
-        }
-      }
-      return { map: finalizeTex(c, 2.2, 2.8, true), bump: finalizeTex(b, 2.2, 2.8, false) };
-    }
-
-    // Wide luxury warm honey-oak planks
-    const rows = 12;
-    const ph = 1024 / rows;
-    for (let i = 0; i < rows; i++) {
-      const y = i * ph;
-      const v = (r() - 0.5) * 18;
-      ctx.fillStyle = `rgb(${(r0 + v) | 0}, ${(g0 + v * 0.84) | 0}, ${(b0 + v * 0.7) | 0})`;
-      ctx.fillRect(0, y, 1024, ph);
-      for (let g = 0; g < 22; g++) {
-        const gy = y + r() * ph;
-        ctx.strokeStyle = r() > 0.5 ? 'rgba(72,48,26,0.13)' : 'rgba(255,246,232,0.09)';
-        ctx.lineWidth = 1 + r() * 1.4;
+    const cols = 8;
+    const rows = 16;
+    const cw = 1024 / cols;
+    const rh = 1024 / rows;
+    for (let col = 0; col < cols; col++) {
+      for (let row = 0; row < rows; row++) {
+        const v = (r() - 0.5) * 22;
+        const x = col * cw;
+        const y = row * rh;
+        ctx.fillStyle = `rgb(${(122 + v) | 0},${(86 + v * 0.8) | 0},${(56 + v * 0.65) | 0})`;
         ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(1024, gy + (r() - 0.5) * 3.5);
+        const slope = col % 2 === 0 ? rh * 0.48 : -rh * 0.48;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + cw, y + slope);
+        ctx.lineTo(x + cw, y + rh + slope);
+        ctx.lineTo(x, y + rh);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(32,18,8,0.36)';
+        ctx.lineWidth = 2;
         ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(58,38,22,0.34)';
-      ctx.fillRect(0, y, 1024, 2);
-      bctx.fillStyle = '#3c3c3c';
-      bctx.fillRect(0, y, 1024, 2);
-      const sx = ((i * 317 + 160) % 840) + 90;
-      ctx.fillRect(sx, y, 2, ph);
-      bctx.fillRect(sx, y, 2, ph);
     }
-    return { map: finalizeTex(c, 2.4, 3.0, true), bump: finalizeTex(b, 2.4, 3.0, false) };
   }
+  const herrPBR = derivePBRMaps(herrC, {
+    maxDim: 512,
+    normalStrength: 1.9,
+    roughMin: 0.24,
+    roughMax: 0.44,
+    rx: 2.4,
+    ry: 3.0,
+    maxAniso,
+  });
 
-  function createMarbleTex(baseHex, veinA, veinB, seed, rx = 2, ry = 2, tiles = 2) {
-    const c = makeCanvas(1024, 1024);
-    const ctx = c.getContext('2d');
-    const r = mulberry32(seed);
-    ctx.fillStyle = baseHex;
-    ctx.fillRect(0, 0, 1024, 1024);
+  const marblePBR = derivePBRMaps(marbleImg, {
+    maxDim: 640,
+    normalStrength: 0.85,
+    roughMin: 0.1,
+    roughMax: 0.22,
+    rx: 2.2,
+    ry: 2.8,
+    maxAniso,
+  });
 
-    for (let i = 0; i < 42; i++) {
-      const gx = r() * 1024;
-      const gy = r() * 1024;
-      const rad = 110 + r() * 210;
-      const g = ctx.createRadialGradient(gx, gy, 10, gx, gy, rad);
-      g.addColorStop(0, veinB);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 1024, 1024);
+  const bathMarblePBR = derivePBRMaps(marbleImg, {
+    maxDim: 640,
+    normalStrength: 0.85,
+    roughMin: 0.12,
+    roughMax: 0.24,
+    rx: 1.8,
+    ry: 1.4,
+    maxAniso,
+  });
+
+  const bedroomFloorMat = new THREE.MeshPhysicalMaterial({
+    map: oakPBR.map,
+    normalMap: oakPBR.normalMap,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughnessMap: oakPBR.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.03,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 1.1,
+  });
+
+  const marbleFloorMat = new THREE.MeshPhysicalMaterial({
+    map: marblePBR.map,
+    normalMap: marblePBR.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: marblePBR.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.04,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.25,
+  });
+
+  const bathWallMat = new THREE.MeshPhysicalMaterial({
+    map: bathMarblePBR.map,
+    normalMap: bathMarblePBR.normalMap,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: bathMarblePBR.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.04,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.15,
+    envMapIntensity: 1.15,
+  });
+
+  // 5. BELGIAN LINEN DRAPES & TRANSLUCENT SHEER VOILE (with Physical Fabric Sheen!)
+  const linenPBR = derivePBRMaps(linenImg, {
+    maxDim: 512,
+    normalStrength: 1.4,
+    roughMin: 0.78,
+    roughMax: 0.96,
+    rx: 2.8,
+    ry: 6.5,
+    maxAniso,
+  });
+
+  const drapeCurtainMat = new THREE.MeshPhysicalMaterial({
+    map: linenPBR.map,
+    normalMap: linenPBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.88,
+    metalness: 0.0,
+    sheen: 0.58,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xfff4e4),
+    side: THREE.DoubleSide,
+  });
+
+  const sheerCurtainMat = new THREE.MeshPhysicalMaterial({
+    map: linenPBR.map,
+    color: 0xfff8ee,
+    emissive: new THREE.Color(0xffefcf),
+    emissiveIntensity: 0.16, // Subsurface sunlit daylight glow passing through sheer voile!
+    roughness: 0.9,
+    transparent: true,
+    opacity: 0.54,
+    sheen: 0.75,
+    sheenRoughness: 0.6,
+    sheenColor: new THREE.Color(0xffffff),
+    side: THREE.DoubleSide,
+  });
+
+  // 6. SUNLIT GOLDEN-GREEN VILLA GARDEN BACKDROP (HDR Daylight Lift for natural window bloom!)
+  const gardenTex = new THREE.Texture(gardenImg);
+  gardenTex.colorSpace = THREE.SRGBColorSpace;
+  gardenTex.anisotropy = maxAniso;
+  gardenTex.needsUpdate = true;
+  const gardenMat = new THREE.MeshBasicMaterial({
+    map: gardenTex,
+    color: new THREE.Color(1.28, 1.24, 1.14), // Subtle HDR sunlit window brilliance!
+    side: THREE.DoubleSide,
+  });
+
+  // 7. BRUSHED ANTIQUE GOLD / ARCHITECTURAL BRASS (Micro-brushed anisotropic roughness!)
+  const brushC = makeCanvas(512, 512);
+  {
+    const ctx = brushC.getContext('2d');
+    const r = mulberry32(771);
+    ctx.fillStyle = '#424242';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y++) {
+      const v = 46 + Math.floor(r() * 44);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, y, 512, 1);
     }
-
-    for (let v = 0; v < 26; v++) {
-      let vx = r() * 1024;
-      let vy = r() * 1024;
-      const angle = 0.55 + (r() - 0.5) * 0.45;
-      ctx.strokeStyle = v % 3 === 0 ? veinA : veinB;
-      ctx.lineWidth = 0.9 + r() * 2.6;
-      ctx.beginPath();
-      ctx.moveTo(vx, vy);
-      for (let s = 0; s < 16; s++) {
-        vx += Math.cos(angle + (r() - 0.5) * 0.8) * 65;
-        vy += Math.sin(angle + (r() - 0.5) * 0.8) * 65;
-        ctx.lineTo(vx, vy);
-      }
-      ctx.stroke();
-    }
-
-    if (tiles > 1) {
-      ctx.strokeStyle = 'rgba(145,126,104,0.22)';
-      ctx.lineWidth = 2;
-      const step = 1024 / tiles;
-      for (let i = 1; i < tiles; i++) {
-        ctx.beginPath(); ctx.moveTo(i * step, 0); ctx.lineTo(i * step, 1024); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, i * step); ctx.lineTo(1024, i * step); ctx.stroke();
-      }
-    }
-    return finalizeTex(c, rx, ry, true);
   }
+  const brassRoughTex = finalizeTex(brushC, 4, 2, false, maxAniso);
 
-  const warmOakFloor = createWoodFloorTex(178, 144, 106, false, 412);
-  const walnutHerringbone = createWoodFloorTex(134, 96, 64, true, 519);
-  const calacattaFloorTex = createMarbleTex('#efe7da', 'rgba(162,126,76,0.44)', 'rgba(196,178,154,0.24)', 101, 2.5, 3.0, 2);
-  const bathMarbleWallTex = createMarbleTex('#f1e9dc', 'rgba(156,120,76,0.42)', 'rgba(202,184,160,0.22)', 202, 2.0, 1.5, 2);
+  const brushedBrassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd0a254,
+    roughnessMap: brassRoughTex,
+    roughness: 1.0,
+    metalness: 0.94,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 1.65,
+  });
 
-  // =========================================================================
-  // 4. FROSTED ALABASTER-GLASS PENDANT SHADE TEXTURE (Warm mottled vertical glow)
-  // =========================================================================
-  const pendantGlassC = makeCanvas(256, 512);
-  const pendantEmisC = makeCanvas(256, 512);
+  const brightGoldBrassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe8bc6c,
+    roughnessMap: brassRoughTex,
+    roughness: 0.85,
+    metalness: 0.96,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.15,
+    envMapIntensity: 1.85,
+  });
+
+  // 8. CRYSTAL WAVE CHANDELIER MATERIALS (HDR Sparkling Crystal + Internal Warm Filaments)
+  const crystalRodMat = new THREE.MeshPhysicalMaterial({
+    color: 0xfffaf0,
+    emissive: new THREE.Color(0xffcd78),
+    emissiveIntensity: 0.62,
+    roughness: 0.04,
+    metalness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    transparent: true,
+    opacity: 0.86,
+    ior: 1.62,
+    envMapIntensity: 2.3,
+  });
+
+  const crystalTipMat = new THREE.MeshStandardMaterial({
+    color: 0xfffdf6,
+    emissive: new THREE.Color(0xffe09c),
+    emissiveIntensity: 1.55, // Triggers subtle jewel-like HDR bloom on crystal tips!
+    roughness: 0.04,
+    metalness: 0.25,
+    envMapIntensity: 2.4,
+  });
+
+  // HDR values > 1.0 trigger realistic soft UnrealBloom sparkle inside chandelier canopy!
+  const chandelierBulbMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(2.4, 2.0, 1.35),
+  });
+
+  const chandelierDiffuserMat = new THREE.MeshStandardMaterial({
+    color: 0xffe8b8,
+    emissive: new THREE.Color(0xffc96e),
+    emissiveIntensity: 1.75,
+    roughness: 0.35,
+  });
+
+  // 9. FROSTED ALABASTER-CRYSTAL BEDSIDE PENDANT SHADE (Rich Mottled HDR Glow)
+  const pendantGlassC = makeCanvas(512, 512);
+  const pendantEmisC = makeCanvas(512, 512);
   {
     const ctx = pendantGlassC.getContext('2d');
     const ectx = pendantEmisC.getContext('2d');
     const r = mulberry32(991);
 
     const g = ctx.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0.0, '#d8b482');
-    g.addColorStop(0.18, '#f5dfb4');
-    g.addColorStop(0.5, '#fff4dc');
-    g.addColorStop(0.82, '#f5dfb4');
-    g.addColorStop(1.0, '#d4ae78');
+    g.addColorStop(0.0, '#cfa670');
+    g.addColorStop(0.16, '#f6dfb2');
+    g.addColorStop(0.5, '#fff6e0');
+    g.addColorStop(0.84, '#f6dfb2');
+    g.addColorStop(1.0, '#c89e68');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 512);
+    ctx.fillRect(0, 0, 512, 512);
 
     const eg = ectx.createLinearGradient(0, 0, 0, 512);
-    eg.addColorStop(0.0, '#784e22');
-    eg.addColorStop(0.2, '#e6b164');
-    eg.addColorStop(0.5, '#fff1cf');
-    eg.addColorStop(0.8, '#e6b164');
-    eg.addColorStop(1.0, '#6e461d');
+    eg.addColorStop(0.0, '#623c18');
+    eg.addColorStop(0.18, '#e8ae58');
+    eg.addColorStop(0.5, '#fff5d8');
+    eg.addColorStop(0.82, '#e8ae58');
+    eg.addColorStop(1.0, '#5a3614');
     ectx.fillStyle = eg;
-    ectx.fillRect(0, 0, 256, 512);
+    ectx.fillRect(0, 0, 512, 512);
 
-    // Subtle frosted crystal sparkle mottling
-    for (let i = 0; i < 420; i++) {
-      const px = r() * 256;
+    for (let i = 0; i < 950; i++) {
+      const px = r() * 512;
       const py = r() * 512;
-      const rad = 2 + r() * 9;
-      ctx.fillStyle = r() > 0.5 ? 'rgba(255,252,244,0.22)' : 'rgba(182,132,74,0.12)';
+      const rad = 2 + r() * 11;
+      ctx.fillStyle = r() > 0.45 ? 'rgba(255,252,244,0.22)' : 'rgba(176,124,64,0.14)';
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.fill();
-      ectx.fillStyle = r() > 0.45 ? 'rgba(255,244,210,0.25)' : 'rgba(140,90,40,0.14)';
+      ectx.fillStyle = r() > 0.42 ? 'rgba(255,246,216,0.26)' : 'rgba(130,82,34,0.15)';
       ectx.beginPath();
       ectx.arc(px, py, rad, 0, Math.PI * 2);
       ectx.fill();
     }
   }
   const pendantGlassMat = new THREE.MeshPhysicalMaterial({
-    map: finalizeTex(pendantGlassC, 1, 1, true),
-    emissive: new THREE.Color(0xffcc7c),
-    emissiveMap: finalizeTex(pendantEmisC, 1, 1, true),
-    emissiveIntensity: 1.05,
-    roughness: 0.34,
+    map: finalizeTex(pendantGlassC, 1, 1, true, maxAniso),
+    emissive: new THREE.Color(0xffcc78),
+    emissiveMap: finalizeTex(pendantEmisC, 1, 1, true, maxAniso),
+    emissiveIntensity: 1.78, // Smooth warm HDR glow through frosted alabaster-crystal!
+    roughness: 0.3,
     metalness: 0.04,
+    clearcoat: 0.45,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.95,
   });
 
-  // =========================================================================
-  // 5. SUNLIT GOLDEN-GREEN GARDEN BACKDROP (Matching the lush golden-green window view)
-  // =========================================================================
-  const gardenC = makeCanvas(1024, 512);
-  {
-    const ctx = gardenC.getContext('2d');
-    const r = mulberry32(909);
-    const bg = ctx.createLinearGradient(0, 0, 0, 512);
-    bg.addColorStop(0.0, '#e9eed2');
-    bg.addColorStop(0.28, '#c5d68a');
-    bg.addColorStop(0.62, '#8da84d');
-    bg.addColorStop(1.0, '#556e2c');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 1024, 512);
-
-    // Rich sunlit foliage clusters with golden sunbeams filtering through leaves
-    for (let i = 0; i < 160; i++) {
-      const fx = r() * 1024;
-      const fy = r() * 512;
-      const rad = 18 + r() * 54;
-      const pick = r();
-      if (pick > 0.72) ctx.fillStyle = 'rgba(242, 236, 162, 0.58)';
-      else if (pick > 0.35) ctx.fillStyle = 'rgba(136, 168, 66, 0.68)';
-      else ctx.fillStyle = 'rgba(78, 108, 40, 0.64)';
-      ctx.beginPath();
-      ctx.arc(fx, fy, rad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Soft sun flares
-    for (let s = 0; s < 14; s++) {
-      const sx = r() * 1024;
-      const sy = 40 + r() * 240;
-      const sg = ctx.createRadialGradient(sx, sy, 4, sx, sy, 68);
-      sg.addColorStop(0, 'rgba(255, 250, 212, 0.72)');
-      sg.addColorStop(1, 'rgba(255, 250, 212, 0)');
-      ctx.fillStyle = sg;
-      ctx.fillRect(sx - 70, sy - 70, 140, 140);
-    }
-  }
-  const gardenMat = new THREE.MeshBasicMaterial({ map: finalizeTex(gardenC, 1, 1, true), side: THREE.DoubleSide });
-
-  // =========================================================================
-  // 6. SOFT VENETIAN PLASTER, WOVEN DRAPERY, BOISERIE, METALS & CRYSTALS
-  // =========================================================================
+  // 10. FINE VENETIAN PLASTER WALLS & CEILING + SOFT ARCHITECTURAL AO + VOLUMETRIC GLOWS
   const plasterC = makeCanvas(512, 512);
+  const plasterN = makeCanvas(512, 512);
   {
     const ctx = plasterC.getContext('2d');
+    const nctx = plasterN.getContext('2d');
     const r = mulberry32(314);
     ctx.fillStyle = '#efe5d6';
     ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 65; i++) {
+    nctx.fillStyle = 'rgb(128,128,255)';
+    nctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 120; i++) {
       const gx = r() * 512;
       const gy = r() * 512;
-      const g = ctx.createRadialGradient(gx, gy, 8, gx, gy, 95);
-      g.addColorStop(0, r() > 0.5 ? 'rgba(255,250,242,0.18)' : 'rgba(196,178,154,0.12)');
+      const rad = 40 + r() * 90;
+      const g = ctx.createRadialGradient(gx, gy, 4, gx, gy, rad);
+      g.addColorStop(0, r() > 0.5 ? 'rgba(255,250,242,0.14)' : 'rgba(194,174,148,0.11)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 512);
     }
-  }
-  const plasterTex = finalizeTex(plasterC, 3, 2, true);
-
-  function createWovenMat(baseHex, lineRgba, scale = 5, roughness = 0.9) {
-    const c = makeCanvas(256, 256);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = baseHex;
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 256; i += 4) {
-      ctx.fillStyle = i % 8 === 0 ? lineRgba : 'rgba(255,255,255,0.05)';
-      ctx.fillRect(0, i, 256, 2);
-      ctx.fillRect(i, 0, 2, 256);
+    // Fine plaster micro-grain
+    for (let i = 0; i < 8000; i++) {
+      const px = r() * 512;
+      const py = r() * 512;
+      const v = 120 + Math.floor(r() * 16);
+      nctx.fillStyle = `rgb(${v},${128 + (128 - v)},252)`;
+      nctx.fillRect(px, py, 2, 2);
     }
-    return new THREE.MeshStandardMaterial({
-      map: finalizeTex(c, scale, scale, true),
-      bumpMap: finalizeTex(c, scale, scale, false),
-      bumpScale: 0.012,
-      roughness,
-      side: THREE.DoubleSide,
-    });
   }
+  const wallPlasterMat = new THREE.MeshStandardMaterial({
+    map: finalizeTex(plasterC, 3, 2, true, maxAniso),
+    normalMap: finalizeTex(plasterN, 4, 3, false, maxAniso),
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    color: 0xf4eadc,
+    roughness: 0.84,
+    metalness: 0.01,
+    envMapIntensity: 0.72,
+  });
 
-  // Soft AO strip for floor-wall contact realism
+  const warmTaupeTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xdccbb4,
+    roughness: 0.68,
+    metalness: 0.03,
+    envMapIntensity: 0.8,
+  });
+
+  const ceilingPlasterMat = new THREE.MeshStandardMaterial({
+    color: 0xf6efe3,
+    roughness: 0.88,
+    envMapIntensity: 0.7,
+  });
+
+  // Soft Architectural Corner AO Strip
   const aoC = makeCanvas(64, 128);
   {
     const ctx = aoC.getContext('2d');
     const g = ctx.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0.0, 'rgba(34, 22, 12, 0.34)');
-    g.addColorStop(0.4, 'rgba(34, 22, 12, 0.11)');
-    g.addColorStop(1.0, 'rgba(34, 22, 12, 0.0)');
+    g.addColorStop(0.0, 'rgba(26, 16, 8, 0.42)');
+    g.addColorStop(0.32, 'rgba(26, 16, 8, 0.16)');
+    g.addColorStop(0.7, 'rgba(26, 16, 8, 0.04)');
+    g.addColorStop(1.0, 'rgba(26, 16, 8, 0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 128);
   }
@@ -609,191 +628,174 @@ export function createSuiteMaterials() {
     side: THREE.DoubleSide,
   });
 
-  // Core Suite Materials (Finalized "Villa 512 — A Onyx Wave" Palette)
-  const bedroomFloorMat = new THREE.MeshStandardMaterial({
-    map: warmOakFloor.map,
-    bumpMap: warmOakFloor.bump,
-    bumpScale: 0.012,
-    roughness: 0.36,
-    metalness: 0.04,
-  });
+  // Soft Additive Radial Light Glow Halo (for pendant wall grazing, chandelier aura & window glow!)
+  const glowC = makeCanvas(256, 256);
+  {
+    const ctx = glowC.getContext('2d');
+    const g = ctx.createRadialGradient(128, 128, 2, 128, 128, 126);
+    g.addColorStop(0.0, 'rgba(255, 224, 162, 0.95)');
+    g.addColorStop(0.28, 'rgba(255, 188, 96, 0.48)');
+    g.addColorStop(0.65, 'rgba(255, 154, 58, 0.12)');
+    g.addColorStop(1.0, 'rgba(255, 140, 40, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  const glowTex = new THREE.CanvasTexture(glowC);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
 
-  const marbleFloorMat = new THREE.MeshStandardMaterial({
-    map: calacattaFloorTex,
-    roughness: 0.22,
-    metalness: 0.06,
-  });
-
-  const wallPlasterMat = new THREE.MeshStandardMaterial({
-    map: plasterTex,
-    color: 0xf4eadc,
-    roughness: 0.82,
-    metalness: 0.02,
-  });
-
-  const warmTaupeTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xdccbb5,
-    roughness: 0.72,
-    metalness: 0.04,
-  });
-
-  const ceilingPlasterMat = new THREE.MeshStandardMaterial({
-    color: 0xf6efe4,
-    roughness: 0.86,
-  });
-
-  const wardrobeWoodMat = new THREE.MeshStandardMaterial({
-    map: mediumWalnut.map,
-    bumpMap: mediumWalnut.bump,
-    bumpScale: 0.01,
-    roughness: 0.44,
-    metalness: 0.06,
-  });
-
-  // Antique Brushed Brass (Chandelier drum rim, pendant rods/caps, wall inlays, bath hardware)
-  const brushedBrassMat = new THREE.MeshStandardMaterial({
-    color: 0xc89a4e,
-    roughness: 0.24,
-    metalness: 0.9,
-  });
-
-  const brightGoldBrassMat = new THREE.MeshStandardMaterial({
-    color: 0xdfb262,
-    roughness: 0.2,
-    metalness: 0.92,
-  });
-
-  // Crystal Wave Chandelier Glass Rods (sparkling warm champagne crystal)
-  const crystalRodMat = new THREE.MeshPhysicalMaterial({
-    color: 0xfff8eb,
-    emissive: new THREE.Color(0xffc978),
-    emissiveIntensity: 0.34,
-    roughness: 0.08,
-    metalness: 0.16,
+  const pendantHaloMat = new THREE.MeshBasicMaterial({
+    map: glowTex,
+    color: 0xffc872,
     transparent: true,
-    opacity: 0.88,
-    ior: 1.58,
+    opacity: 0.44,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
 
-  const crystalTipMat = new THREE.MeshStandardMaterial({
-    color: 0xfffaf0,
-    emissive: new THREE.Color(0xffe2a8),
-    emissiveIntensity: 0.75,
-    roughness: 0.05,
-    metalness: 0.25,
+  const sunbeamHaloMat = new THREE.MeshBasicMaterial({
+    map: glowTex,
+    color: 0xfff0cc,
+    transparent: true,
+    opacity: 0.18,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
 
-  const chandelierBulbMat = new THREE.MeshBasicMaterial({
-    color: 0xfff3d4,
-  });
-
-  const chandelierDiffuserMat = new THREE.MeshStandardMaterial({
-    color: 0xffe9bf,
-    emissive: new THREE.Color(0xffc970),
-    emissiveIntensity: 1.15,
-    roughness: 0.4,
-  });
-
-  const warmCoveGlow = new THREE.MeshBasicMaterial({ color: 0xffe8bc });
-  const onyxEdgeGlowMat = new THREE.MeshBasicMaterial({ color: 0xffc86a });
-  const downlightLensMat = new THREE.MeshBasicMaterial({ color: 0xfff2d6 });
-  const downlightBaffleMat = new THREE.MeshStandardMaterial({ color: 0x26201a, roughness: 0.5, metalness: 0.4 });
+  // HDR Emissive Architectural Light Strips & Spots
+  const warmCoveGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.75, 1.48, 1.05) });
+  const onyxEdgeGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1, 1.38, 0.56) });
+  const downlightLensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.05, 1.45) });
+  const downlightBaffleMat = new THREE.MeshStandardMaterial({ color: 0x1e1914, roughness: 0.55, metalness: 0.4 });
 
   const darkBronzeFrame = new THREE.MeshStandardMaterial({
-    color: 0x221d19,
-    roughness: 0.34,
-    metalness: 0.76,
+    color: 0x1e1915,
+    roughness: 0.3,
+    metalness: 0.8,
+    envMapIntensity: 1.3,
   });
 
   const showerGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xebf5fc,
-    roughness: 0.06,
+    color: 0xf0f7fc,
+    roughness: 0.05,
+    metalness: 0.05,
+    clearcoat: 1.0,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.2,
     depthWrite: false,
   });
 
   const tintedWardrobeGlass = new THREE.MeshPhysicalMaterial({
-    color: 0x5c4836,
-    roughness: 0.12,
-    metalness: 0.14,
+    color: 0x4e3c2c,
+    roughness: 0.08,
+    metalness: 0.16,
+    clearcoat: 0.9,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.42,
+    envMapIntensity: 1.4,
   });
 
-  const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xe6e4df, roughness: 0.03, metalness: 0.96 });
-  const ceramicWhite = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.14, metalness: 0.04 });
-  const bathWallMat = new THREE.MeshStandardMaterial({ map: bathMarbleWallTex, roughness: 0.24, metalness: 0.05 });
-
-  const sheerCurtainMat = new THREE.MeshStandardMaterial({
-    color: 0xf9f3e8,
-    roughness: 0.92,
-    transparent: true,
-    opacity: 0.64,
-    side: THREE.DoubleSide,
+  const mirrorMat = new THREE.MeshStandardMaterial({
+    color: 0xebe8e2,
+    roughness: 0.025,
+    metalness: 0.98,
+    envMapIntensity: 1.5,
   });
 
-  const drapeCurtainMat = createWovenMat('#dfd3c3', 'rgba(92,76,58,0.14)', 4, 0.92);
+  const ceramicWhite = new THREE.MeshPhysicalMaterial({
+    color: 0xfbf8f3,
+    roughness: 0.1,
+    metalness: 0.02,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.08,
+  });
 
-  // Live Design Controls: Onyx Tone & Floor Finish
+  // =========================================================================
+  // LIVE DESIGN CONTROLS (Onyx Backlight Tone, Floor Finish, Circuit Power)
+  // =========================================================================
   const onyxTones = {
-    amber: { emissive: 0xffb554, edge: 0xffc86a, intensity: 0.92 },
-    champagne: { emissive: 0xffe0a6, edge: 0xffe9bc, intensity: 0.78 },
-    sunset: { emissive: 0xf27d2e, edge: 0xff9d4a, intensity: 1.02 },
+    amber: { emissive: 0xffb85c, edge: [2.1, 1.38, 0.56], intensity: 1.48 },
+    champagne: { emissive: 0xffe2aa, edge: [1.9, 1.62, 1.08], intensity: 1.25 },
+    sunset: { emissive: 0xf27928, edge: [2.2, 1.05, 0.34], intensity: 1.62 },
   };
   let activeOnyxTone = 'amber';
   let onyxCircuitOn = true;
+  let lastMoodBoost = 1.0;
 
   function setOnyxTone(key) {
     const t = onyxTones[key];
     if (!t) return;
     activeOnyxTone = key;
     onyxWaveMat.emissive.setHex(t.emissive);
-    onyxEdgeGlowMat.color.setHex(t.edge);
     if (onyxCircuitOn) {
-      onyxWaveMat.emissiveIntensity = t.intensity;
+      onyxWaveMat.emissiveIntensity = t.intensity * lastMoodBoost;
+      onyxEdgeGlowMat.color.setRGB(...t.edge);
     }
   }
 
   function setOnyxPower(on, moodBoost = 1.0) {
     onyxCircuitOn = on;
+    lastMoodBoost = moodBoost;
     const t = onyxTones[activeOnyxTone];
     onyxWaveMat.emissiveIntensity = on ? t.intensity * moodBoost : 0.04;
-    onyxEdgeGlowMat.color.setHex(on ? t.edge : 0x5c4a38);
+    if (on) onyxEdgeGlowMat.color.setRGB(t.edge[0] * moodBoost, t.edge[1] * moodBoost, t.edge[2] * moodBoost);
+    else onyxEdgeGlowMat.color.setHex(0x4c3d2e);
   }
 
   function setChandelierEmissive(on, moodBoost = 1.0) {
-    crystalRodMat.emissiveIntensity = on ? 0.34 * moodBoost : 0.02;
-    crystalTipMat.emissiveIntensity = on ? 0.75 * moodBoost : 0.02;
-    chandelierDiffuserMat.emissiveIntensity = on ? 1.15 * moodBoost : 0.05;
-    chandelierBulbMat.color.setHex(on ? 0xfff3d4 : 0x6b5c4a);
+    crystalRodMat.emissiveIntensity = on ? 0.62 * moodBoost : 0.02;
+    crystalTipMat.emissiveIntensity = on ? 1.55 * moodBoost : 0.02;
+    chandelierDiffuserMat.emissiveIntensity = on ? 1.75 * moodBoost : 0.04;
+    if (on) chandelierBulbMat.color.setRGB(2.4 * moodBoost, 2.0 * moodBoost, 1.35 * moodBoost);
+    else chandelierBulbMat.color.setHex(0x5a4c3e);
   }
 
   function setPendantEmissive(on, moodBoost = 1.0) {
-    pendantGlassMat.emissiveIntensity = on ? 1.05 * moodBoost : 0.04;
+    pendantGlassMat.emissiveIntensity = on ? 1.78 * moodBoost : 0.04;
+    pendantHaloMat.opacity = on ? Math.min(0.62, 0.44 * moodBoost) : 0.0;
   }
 
-  function setCoveEmissive(on) {
-    warmCoveGlow.color.setHex(on ? 0xffe8bc : 0x6c6052);
-    downlightLensMat.color.setHex(on ? 0xfff2d6 : 0x423a32);
+  function setCoveEmissive(on, moodBoost = 1.0) {
+    if (on) {
+      warmCoveGlow.color.setRGB(1.75 * moodBoost, 1.48 * moodBoost, 1.05 * moodBoost);
+      downlightLensMat.color.setRGB(2.4 * moodBoost, 2.05 * moodBoost, 1.45 * moodBoost);
+    } else {
+      warmCoveGlow.color.setHex(0x5c5246);
+      downlightLensMat.color.setHex(0x3a322a);
+    }
+  }
+
+  function setWindowDaylight(daylightFactor) {
+    // Adjust exterior sunlit garden brightness, sheer glow & sunbeam haze by time of day
+    const lift = 0.25 + daylightFactor * 1.03;
+    gardenMat.color.setRGB(lift * 1.02, lift * 0.99, lift * 0.91);
+    sheerCurtainMat.emissiveIntensity = 0.02 + daylightFactor * 0.18;
+    sunbeamHaloMat.opacity = daylightFactor * 0.18;
   }
 
   function setFloorFinish(key) {
     if (key === 'oak') {
-      bedroomFloorMat.map = warmOakFloor.map;
-      bedroomFloorMat.bumpMap = warmOakFloor.bump;
-      bedroomFloorMat.bumpScale = 0.012;
-      bedroomFloorMat.roughness = 0.36;
+      bedroomFloorMat.map = oakPBR.map;
+      bedroomFloorMat.normalMap = oakPBR.normalMap;
+      bedroomFloorMat.normalScale.set(0.65, 0.65);
+      bedroomFloorMat.roughnessMap = oakPBR.roughnessMap;
+      bedroomFloorMat.clearcoat = 0.28;
+      bedroomFloorMat.clearcoatRoughness = 0.34;
     } else if (key === 'herringbone') {
-      bedroomFloorMat.map = walnutHerringbone.map;
-      bedroomFloorMat.bumpMap = walnutHerringbone.bump;
-      bedroomFloorMat.bumpScale = 0.014;
-      bedroomFloorMat.roughness = 0.34;
+      bedroomFloorMat.map = herrPBR.map;
+      bedroomFloorMat.normalMap = herrPBR.normalMap;
+      bedroomFloorMat.normalScale.set(0.75, 0.75);
+      bedroomFloorMat.roughnessMap = herrPBR.roughnessMap;
+      bedroomFloorMat.clearcoat = 0.34;
+      bedroomFloorMat.clearcoatRoughness = 0.3;
     } else if (key === 'marble') {
-      bedroomFloorMat.map = calacattaFloorTex;
-      bedroomFloorMat.bumpMap = null;
-      bedroomFloorMat.bumpScale = 0;
-      bedroomFloorMat.roughness = 0.2;
+      bedroomFloorMat.map = marblePBR.map;
+      bedroomFloorMat.normalMap = marblePBR.normalMap;
+      bedroomFloorMat.normalScale.set(0.35, 0.35);
+      bedroomFloorMat.roughnessMap = marblePBR.roughnessMap;
+      bedroomFloorMat.clearcoat = 0.72;
+      bedroomFloorMat.clearcoatRoughness = 0.12;
     }
     bedroomFloorMat.needsUpdate = true;
   }
@@ -815,6 +817,8 @@ export function createSuiteMaterials() {
     chandelierBulbMat,
     chandelierDiffuserMat,
     pendantGlassMat,
+    pendantHaloMat,
+    sunbeamHaloMat,
     warmCoveGlow,
     onyxEdgeGlowMat,
     downlightLensMat,
@@ -834,6 +838,7 @@ export function createSuiteMaterials() {
     setChandelierEmissive,
     setPendantEmissive,
     setCoveEmissive,
+    setWindowDaylight,
     setFloorFinish,
   };
 }
