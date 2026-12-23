@@ -237,8 +237,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     addCircuitLight('pendants', 0xffc880, .48, 3.6, 2, 4.056, 1.795, z);
   }
   const CH_X = 3.3, CH_Z = Z_CENTER;
-  addAreaLight('chandelier', 0xffdfb2, 2.1, .85, 1.72, CH_X, 3.12, CH_Z, new THREE.Vector3(CH_X, 0.0, CH_Z), ceilingGroup);
-  addCircuitLight('chandelier', 0xffdfb8, 0.78, 9.5, 1.9, CH_X, 2.32, CH_Z, ceilingGroup);
+  // Replaced redundant 3rd RectAreaLight with balanced central Chandelier PointLight (-33% LTC shader cost per pixel!)
+  addCircuitLight('chandelier', 0xffdfb8, 1.55, 10.5, 1.8, CH_X, 2.52, CH_Z, ceilingGroup);
 
   function addDownlight(x, z, parent = ceilingGroup) {
     const trim = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.056, 20), mats.brushedBrassMat);
@@ -271,19 +271,18 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   dresser.add(plant);
   suite.add(dresser);
 
-  // The front pane reflects the actual bedroom (optimized 640x426 + skips N8AO depth pre-pass!).
+  // Zero-stutter Wave Dresser Mirror Reflector: holds cached reflection during motion & updates cleanly when settled!
   const frame = dresser.getObjectByName('mirror');
   const glass = frame.children.find(m => m.material === furniture.mirrorGlass && m.position.z > -.208);
   const reflection = new Reflector(glass.geometry, {
     color: 0x888684, textureWidth: 640, textureHeight: 426, multisample: 0, clipBias: .001
   });
   const origMirrorRender = reflection.onBeforeRender.bind(reflection);
-  let lastReflection = -Infinity;
+  let hasInitialReflection = false;
   reflection.onBeforeRender = (renderer, scn, cam, geo, mat, grp) => {
-    if (scn.overrideMaterial) return; // Skip redundant full-room mirror render during N8AO depth/normal pre-pass!
-    const now = performance.now();
-    if (scn.userData.moving && now - lastReflection < 85) return;
-    lastReflection = now;
+    if (scn.overrideMaterial) return; // Skip N8AO depth/normal pre-pass
+    if (scn.userData.moving && hasInitialReflection) return; // Zero mid-drag full-scene re-render stutters!
+    hasInitialReflection = true;
     origMirrorRender(renderer, scn, cam, geo, mat, grp);
   };
   reflection.position.copy(glass.position);
@@ -678,6 +677,16 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
       group.remove(...items);
       group.add(merged);
     }
+  }
+  // Freeze static world matrices so Three.js doesn't recompute hundreds of unchanged transforms every frame
+  suite.updateMatrixWorld(true);
+  ceilingGroup.updateMatrixWorld(true);
+  for (const rootGrp of [suite, ceilingGroup]) {
+    rootGrp.traverse((obj) => {
+      if (obj.isMesh && obj !== reflection) {
+        obj.matrixAutoUpdate = false;
+      }
+    });
   }
   syncLighting();
 
