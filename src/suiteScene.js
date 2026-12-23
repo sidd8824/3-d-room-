@@ -1,3 +1,4 @@
+import {furnishings, constrain, clearWalk} from './navigation.js';
 import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
 import { furnishRoom } from './furniture/roomSet.js';
@@ -209,7 +210,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // TOILET / DRESS PARTITION WALL (Z = 3.46, X: 4.70..8.38) with Doorway at X: 5.95..6.85
   addBox(suite, 1.28, CEIL_H, T, mats.wallPlasterMat, 5.34, CEIL_H * 0.5, 3.46);
   addBox(suite, 1.56, CEIL_H, T, mats.wallPlasterMat, 7.62, CEIL_H * 0.5, 3.46);
-  addBox(suite, 0.86, CEIL_H - 2.38, T, mats.wallPlasterMat, 6.4, 2.38 + (CEIL_H - 2.38) * 0.5, 3.46);
+  addBox(suite, 0.86, CEIL_H - 2.38, T, mats.wallPlasterMat, 6.41, 2.38 + (CEIL_H - 2.38) * 0.5, 3.46);
   addBox(suite, .05, 2.34, .81, mats.darkWalnutMat, 6.82, 1.17, 2.925);
   addBox(suite, .066, .29, .026, mats.brushedBrassMat, 6.813, 1.055, 2.601);
   addBox(suite, 0.96, 0.05, 0.24, mats.brushedBrassMat, 6.4, 2.38, 3.46);
@@ -408,7 +409,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   fullLength.position.set(5.32,1.2,3.604);
   suite.add(fullLength);
 
-  addCircuitLight('suiteAmbient', 0xffedd8, 3.2, 6.8, 1.6, 6.3, 2.84, 4.65);
+  addAreaLight('suiteAmbient',0xffedd8,3.6,2.5,1.25,6.3,3.05,4.58,new THREE.Vector3(6.3,0,4.58));
 
   // =========================================================================
   // 7. MASTER SPA BATHROOM ("TOILET" 12'-1" x 11'-0": X 4.70..8.38, Z 0.00..3.36)
@@ -485,7 +486,9 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addCircuitLight('suiteAmbient', 0xfff4e4, 3.25, 7.2, 1.6, 6.5, 2.88, 1.7);
 
   // Dress & Bath Ceilings + Coves + Downlights
-  addBox(ceilingGroup, 3.85, 0.18, 6.26, mats.ceilingPlasterMat, 6.55, CEIL_H + 0.08, 3.05, false);
+  // The roof must cast a shadow to block sunlight above the partition.
+  const roof=addBox(ceilingGroup,3.85,.18,6.26,mats.ceilingPlasterMat,6.55,CEIL_H+.08,3.05);
+  roof.receiveShadow=false;
   addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 0.16, false);
   addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 3.2, false);
   addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 3.72, false);
@@ -517,51 +520,16 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   ];
 
   // Exact CAD Wall & Fixed Architectural Collision AABBs
-  const furnishings = [
-    [1.99,4.34,1.13,3.39,1.01], [1.39,1.95,1.44,3.10,.61],
-    [3.55,4.36,.39,1.14,.96], [3.55,4.36,3.38,4.12,.96],
-    [.08,.6,4.19,5.6,1.76], [.78,1.19,4.36,4.96,.55],
-  ];
   const furnitureBounds = furnishings.map(([x,X,z,Z,h]) =>
     new THREE.Box3(new THREE.Vector3(x,0,z), new THREE.Vector3(X,h,Z)));
   furnitureBounds.push(new THREE.Box3(new THREE.Vector3(.06,0,1.36),new THREE.Vector3(.68,.62,3.16)));
-  const obstacles = [
-    { minX:4.7,maxX:6.73,minZ:0,maxZ:1.26 },
-    { minX:6.73,maxX:6.97,minZ:0,maxZ:1.55 },
-    { minX:6.86,maxX:7.8,minZ:1.30,maxZ:1.55 },
-    { minX:6.68,maxX:6.98,minZ:2.39,maxZ:3.4 },
-    { minX:7,maxX:8.4,minZ:2.60,maxZ:3.36 },
-    { minX:4.7,maxX:5.49,minZ:2.33,maxZ:2.99 },
-    ...furnishings.map(([x,X,z,Z]) => ({minX:x-.09,maxX:X+.09,minZ:z-.09,maxZ:Z+.09})),
-    { minX: -.2, maxX: .86, minZ: Z_CENTER-1.06, maxZ: Z_CENTER+1.06 },
-    { minX: 4.32, maxX: 4.88, minZ: -0.2, maxZ: 4.55 },
-    { minX: 4.6, maxX: 5.95, minZ: 3.22, maxZ: 3.7 },
-    { minX: 6.85, maxX: 8.5, minZ: 3.22, maxZ: 3.7 },
-    { minX: 4.7, maxX: 8.4, minZ: 5.28, maxZ: 6.2 },
-    { minX: 7.58, maxX: 8.4, minZ: 3.5, maxZ: 5.5 },
-    { minX: 0.55, maxX: 3.5, minZ: -0.1, maxZ: 0.48 },
-  ];
-
-  function clampWalkPosition(pos) {
+  function clampWalkPosition(pos,previous) {
+    constrain(pos,previous);
     const bay=wardrobes.active;
     if(bay && pos.x>4.65 && pos.z>3.55) {
       if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<.46) pos.z=Math.min(pos.z,4.96);
       if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.46) pos.x=Math.min(pos.x,7.24);
-    }
-    pos.x = THREE.MathUtils.clamp(pos.x, 0.35, 8.05);
-    pos.z = THREE.MathUtils.clamp(pos.z, 0.35, 5.75);
-    for (const b of obstacles) {
-      if (pos.x > b.minX && pos.x < b.maxX && pos.z > b.minZ && pos.z < b.maxZ) {
-        const dL = Math.abs(pos.x - b.minX);
-        const dR = Math.abs(b.maxX - pos.x);
-        const dB = Math.abs(pos.z - b.minZ);
-        const dF = Math.abs(b.maxZ - pos.z);
-        const m = Math.min(dL, dR, dB, dF);
-        if (m === dL) pos.x = b.minX;
-        else if (m === dR) pos.x = b.maxX;
-        else if (m === dB) pos.z = b.minZ;
-        else pos.z = b.maxZ;
-      }
+      constrain(pos);
     }
   }
 
@@ -706,6 +674,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     wardrobes,
     walkableMeshes,
     clampWalkPosition,
+    clearWalk,
     setCeilingVisible,
     setLightingMode,
     setCircuit,

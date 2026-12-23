@@ -235,7 +235,7 @@ function goToView(viewId, duration = 1.1) {
   const v = world.views.find((x) => x.id === viewId);
   if (!v) return;
   reticleGroup.visible = false;
-  markDirty();
+  markDirty(mode!==v.mode);
   world.wardrobes.close();
   activeViewId = v.id;
   walkGoal = null;
@@ -297,6 +297,7 @@ function raycastFloor(clientX, clientY) {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(world.walkableMeshes, false);
   if(mode==='walk' && hits.length){
+    if(!world.clearWalk(camera.position,hits[0].point)) return null;
     const point = new THREE.Vector3();
     for (const bounds of world.furnitureBounds) {
       if (raycaster.ray.intersectBox(bounds,point) && camera.position.distanceTo(point)<hits[0].distance) return null;
@@ -345,16 +346,27 @@ function storageHit(e) {
   return wardrobes.hit(raycaster);
 }
 
-dom.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 && e.button !== 2) return;
-  stopTour();
-  if(transition && mode==='walk'){
+function interruptMove() {
+  if(transition && mode==='walk') {
+    if(camera.position.y>2.4) {
+      camera.position.copy(transition.endPos);
+      camera.quaternion.copy(transition.endQuat);
+    }
+    world.clampWalkPosition(camera.position);
     const direction=camera.getWorldDirection(new THREE.Vector3());
     syncAnglesFromLookAt(camera.position,camera.position.clone().add(direction));
     eyeOffset=camera.position.y-EYE_H;
   }
-  transition = null;
-  walkGoal = null;
+  transition=null;
+  walkGoal=null;
+  walkVel.set(0,0,0);
+  scrollVel=0;
+}
+
+dom.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 && e.button !== 2) return;
+  stopTour();
+  interruptMove();
   isDragging = true;
   pointerMoved = 0;
   lastPointer = { x: e.clientX, y: e.clientY };
@@ -434,6 +446,7 @@ dom.addEventListener('pointerup', (e) => {
       if (mode === 'orbit') {
         mode = 'walk';
         world.setCeilingVisible(true);
+        markDirty(true);
         const lookAt = new THREE.Vector3(hit.point.x > 4.6 ? 6.6 : 4.2, EYE_H, hit.point.z > 3.5 ? 4.8 : 2.26);
         syncAnglesFromLookAt(targetPos, lookAt);
         const tmpCam = camera.clone();
@@ -448,13 +461,12 @@ dom.addEventListener('pointerup', (e) => {
           duration: 1.05,
         };
       } else {
-        const path=passage(camera.position.clone(),targetPos);
+        // Floor clicks follow the validated straight segment.
         walkGoal = {
-          path,
           start: camera.position.clone(),
           end: targetPos,
           elapsed: 0,
-          duration: THREE.MathUtils.clamp((path?.getLength() ?? camera.position.distanceTo(targetPos)) / 1.65, 0.32, 3.5),
+          duration: THREE.MathUtils.clamp(camera.position.distanceTo(targetPos) / 1.65, 0.32, 3.5),
         };
       }
     }
@@ -464,8 +476,7 @@ dom.addEventListener('pointerup', (e) => {
 dom.addEventListener('wheel', (e) => {
   e.preventDefault();
   stopTour();
-  transition = null;
-  walkGoal = null;
+  if(transition || walkGoal) interruptMove();
   if (mode === 'orbit') {
     targetOrbitRadius = THREE.MathUtils.clamp(targetOrbitRadius + e.deltaY * 0.012, 6.5, 22);
   } else {
@@ -502,6 +513,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if(k==='home') {e.preventDefault();stopTour();goToView('room_wide',0);}
   if (k === 'h' || k === '?') toggleHelp();
   if (k === 'm') toggleMinimap();
   if (k === 'c') toggleCustomizer();
@@ -772,6 +784,7 @@ function ease(t) {
 const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _inputDir = new THREE.Vector3();
+const previousPosition = new THREE.Vector3();
 
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
@@ -799,8 +812,7 @@ function animate(now = performance.now()) {
   } else if (walkGoal) {
     walkGoal.elapsed += dt;
     const t = Math.min(1, walkGoal.elapsed / walkGoal.duration);
-    if(walkGoal.path) walkGoal.path.getPoint(ease(t),camera.position);
-    else camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
+    camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
     world.clampWalkPosition(camera.position);
     if (t >= 1) walkGoal = null;
   } else if (mode === 'walk') {
@@ -841,12 +853,13 @@ function animate(now = performance.now()) {
     eyeVel += (targetEyeVel - eyeVel) * moveDamp;
 
     if (walkVel.lengthSq() > 1e-5 || Math.abs(eyeVel) > 1e-3) {
+      previousPosition.copy(camera.position);
       camera.position.addScaledVector(walkVel, dt);
       if (Math.abs(eyeVel) > 1e-3) {
         eyeOffset = THREE.MathUtils.clamp(eyeOffset + eyeVel * dt, -0.45, 0.55);
         camera.position.y = EYE_H + eyeOffset;
       }
-      world.clampWalkPosition(camera.position);
+      world.clampWalkPosition(camera.position,previousPosition);
       moving = true;
     }
   } else if (mode === 'orbit') {

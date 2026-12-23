@@ -16,8 +16,9 @@ export function buildWardrobes(parent, mats) {
   const glass = mats.tintedWardrobeGlass.clone();
   glass.opacity = .52;
   glass.envMapIntensity = .36;
-  glass.roughness = .21;
-  glass.clearcoat = .28;
+  glass.roughness = .32;
+  glass.clearcoat = .12;
+  glass.clearcoatRoughness = .33;
   glass.depthWrite = false;
   const unit = new THREE.BoxGeometry();
   function group(owner,x=0,y=0,z=0) {
