@@ -10,17 +10,17 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.96;
+renderer.toneMappingExposure = 0.94;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xebe6de);
+scene.background = new THREE.Color(0xebe4da);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.48;
+scene.environmentIntensity = 0.46;
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 120);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 120);
 
 const mats = createSuiteMaterials();
 const world = buildMasterSuite(scene, mats);
@@ -44,7 +44,7 @@ scene.add(reticleGroup);
 
 // --- NAVIGATION STATE ---
 let mode = 'walk';
-let activeViewId = 'bedroom';
+let activeViewId = 'onyx_wall';
 let lightingMode = 'day';
 let eyeOffset = 0;
 
@@ -198,10 +198,9 @@ dom.addEventListener('pointerup', (e) => {
       world.clampWalkPosition(targetPos);
 
       if (mode === 'orbit') {
-        // Clicking any room in Dollhouse 3D smoothly glides straight inside!
         mode = 'walk';
         world.setCeilingVisible(true);
-        const lookAt = new THREE.Vector3(hit.point.x > 4.6 ? 6.6 : 3.2, EYE_H - 0.12, hit.point.z > 3.5 ? 4.8 : 2.3);
+        const lookAt = new THREE.Vector3(hit.point.x > 4.6 ? 6.6 : 4.2, EYE_H, hit.point.z > 3.5 ? 4.8 : 2.26);
         syncAnglesFromLookAt(targetPos, lookAt);
         const tmpCam = camera.clone();
         tmpCam.position.copy(targetPos);
@@ -275,7 +274,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'f') toggleFullscreen();
   if (k === 'p') takeScreenshot();
   if (k === 'escape') closeHelp();
-  if (k >= '1' && k <= '7') {
+  if (k >= '1' && k <= '8') {
     const idx = parseInt(k, 10) - 1;
     if (world.views[idx]) {
       stopTour();
@@ -368,23 +367,67 @@ function toggleCustomizer() {
 customBtn.addEventListener('click', toggleCustomizer);
 customCloseBtn.addEventListener('click', toggleCustomizer);
 
-// Theme Switcher
-document.querySelectorAll('[data-theme]').forEach((btn) => {
+// Lighting Mood Selector
+function applyMood(moodKey, silent = false) {
+  lightingMode = moodKey;
+  world.setLightingMode(moodKey);
+  document.querySelectorAll('[data-mood]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mood === moodKey);
+  });
+  lightingBtn.classList.toggle('active', moodKey === 'evening' || moodKey === 'night');
+  if (!silent) {
+    const label = document.querySelector(`[data-mood="${moodKey}"]`)?.textContent.trim() || moodKey;
+    showToast(`Lighting: ${label}`);
+  }
+}
+document.querySelectorAll('[data-mood]').forEach((btn) => {
+  btn.addEventListener('click', () => applyMood(btn.dataset.mood));
+});
+
+// Quick cycle mood button in toolbar
+const moodCycle = ['day', 'golden', 'evening', 'night'];
+lightingBtn.addEventListener('click', () => {
+  const next = moodCycle[(moodCycle.indexOf(lightingMode) + 1) % moodCycle.length];
+  applyMood(next);
+});
+
+// Individual Light Circuit Toggles (Chandelier / Onyx Wall / Pendants / Coves)
+document.querySelectorAll('[data-circuit]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('[data-theme]').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    mats.applyTheme(btn.dataset.theme);
-    showToast(`Theme: ${btn.textContent.trim()}`);
+    const isNowOn = !btn.classList.contains('active');
+    btn.classList.toggle('active', isNowOn);
+    world.setCircuit(btn.dataset.circuit, isNowOn);
+    showToast(`${btn.textContent.trim()}: ${isNowOn ? 'ON' : 'OFF'}`);
   });
 });
 
-// False Ceiling Switcher
-document.querySelectorAll('[data-ceiling]').forEach((btn) => {
+// Onyx Backlight Warmth Tone
+document.querySelectorAll('[data-onyx]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('[data-ceiling]').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('[data-onyx]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    world.setCeilingStyle(btn.dataset.ceiling);
-    showToast(`False Ceiling: ${btn.textContent.trim()}`);
+    mats.setOnyxTone(btn.dataset.onyx);
+    showToast(`Onyx Glow: ${btn.textContent.trim()}`);
+  });
+});
+
+// Bedroom Floor Finish Selector
+document.querySelectorAll('[data-floor]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-floor]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    mats.setFloorFinish(btn.dataset.floor);
+    showToast(`Floor: ${btn.textContent.trim()}`);
+  });
+});
+
+// Opposite (West) Architectural Wall Design Selector
+document.querySelectorAll('[data-west]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-west]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    world.setWestWallStyle(btn.dataset.west);
+    showToast(`Opposite Wall: ${btn.textContent.trim()}`);
   });
 });
 
@@ -403,18 +446,10 @@ function stopTour() {
 }
 tourBtn.addEventListener('click', () => (tourRunning ? stopTour() : startTour()));
 
-// Day / Evening Lighting
-lightingBtn.addEventListener('click', () => {
-  lightingMode = lightingMode === 'day' ? 'evening' : 'day';
-  world.setLightingMode(lightingMode);
-  lightingBtn.classList.toggle('active', lightingMode === 'evening');
-  showToast(lightingMode === 'evening' ? 'Warm Evening Lighting' : 'Bright Daylight');
-});
-
 function takeScreenshot() {
   renderer.render(scene, camera);
   const a = document.createElement('a');
-  a.download = `master-suite-${activeViewId}.png`;
+  a.download = `villa-512-onyx-wave-${activeViewId}.png`;
   a.href = renderer.domElement.toDataURL('image/png');
   a.click();
 }
@@ -431,7 +466,6 @@ const mapCamCone = document.getElementById('map-cam-cone');
 
 function updateMinimapMarker() {
   if (minimapPanel.classList.contains('hidden')) return;
-  // Map suite X (0..8.38) -> SVG x (18..242), Z (0..6.10) -> SVG y (18..182)
   const sx = THREE.MathUtils.clamp((camera.position.x / 8.38) * 224 + 18, 16, 244);
   const sy = THREE.MathUtils.clamp((camera.position.z / 6.1) * 164 + 18, 16, 184);
   mapCamDot.setAttribute('cx', sx.toFixed(1));
@@ -453,24 +487,27 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Start in Master Bedroom view (supports #view=..., #theme=..., #ceiling=..., #evening, #help, #autoplay)
-goToView('bedroom', 0);
+// Start in the finalized "Onyx Wave Wall" hero view!
+goToView('onyx_wall', 0);
 const hash = window.location.hash.replace(/^#/, '');
 const parts = new Set(hash.split('&').filter(Boolean));
 const vm = hash.match(/view=([a-z_]+)/i);
 if (vm && world.views.some((v) => v.id === vm[1])) goToView(vm[1], 0);
-const tm = hash.match(/theme=([a-z]+)/i);
-if (tm) mats.applyTheme(tm[1]);
-const cm = hash.match(/ceiling=([a-z]+)/i);
-if (cm) world.setCeilingStyle(cm[1]);
-if (parts.has('evening')) { lightingMode = 'evening'; world.setLightingMode('evening'); lightingBtn.classList.add('active'); }
+const mm = hash.match(/mood=([a-z]+)/i);
+if (mm) applyMood(mm[1], true);
+if (parts.has('evening')) applyMood('evening', true);
+const om = hash.match(/onyx=([a-z]+)/i);
+if (om) mats.setOnyxTone(om[1]);
+const fm = hash.match(/floor=([a-z]+)/i);
+if (fm) mats.setFloorFinish(fm[1]);
+const wm = hash.match(/west=([a-z]+)/i);
+if (wm) world.setWestWallStyle(wm[1]);
 if (!parts.has('help')) closeHelp();
 if (parts.has('autoplay')) startTour();
 
 // --- ANIMATION LOOP ---
 let lastMs = performance.now();
 let elapsed = 0;
-let tvAccum = 0;
 
 function ease(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -481,12 +518,6 @@ function animate(now = performance.now()) {
   const dt = Math.min((now - lastMs) / 1000, 0.05);
   lastMs = now;
   elapsed += dt;
-
-  tvAccum += dt;
-  if (tvAccum > 0.06) {
-    tvAccum = 0;
-    mats.updateTV(elapsed);
-  }
 
   if (reticleGroup.visible) {
     const s = 1 + Math.sin(elapsed * 5) * 0.07;
