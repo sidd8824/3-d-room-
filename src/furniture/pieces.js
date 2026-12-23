@@ -1,55 +1,46 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-function makePillowGeo(w, h, d) {
-  const geo = new THREE.BoxGeometry(w, h, d, 14, 6, 14);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const nx = x / (w * 0.5);
-    const nz = z / (d * 0.5);
-    const edge = Math.max(0.16, (1 - nx * nx * 0.72) * (1 - nz * nz * 0.72));
-    const puff = 1 + (1 - nx * nx) * (1 - nz * nz) * 0.38;
-    pos.setY(i, y * edge * puff + Math.sin(nx * 5 + nz * 3) * 0.005);
-    const taper = 1 - Math.abs(nx * nz) * 0.08;
-    pos.setX(i, x * taper);
-    pos.setZ(i, z * taper);
+// Two gently pinched cloth panels meet at a sewn perimeter.
+function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
+  const group=new THREE.Group();
+  group.position.set(x,y,z);
+  group.rotation.set(-lean,0,tilt);
+  const edge=[];
+  for(const side of [-1,1]){
+    const geo=new THREE.PlaneGeometry(2,2,64,44);
+    const p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const u=p.getX(i),v=p.getY(i),a=1-u*u,b=1-v*v;
+      const fill=Math.pow(Math.max(0,a*b),.44);
+      const crease=.009*Math.sin(23*v+3*u)*Math.exp(-a*6)+.008*Math.cos(32*u+5*v)*Math.exp(-b*9);
+      p.setXYZ(i,u*w*.5*(1-.065*b),v*h*.5*(1-.10*a)+.006*Math.cos(7*u),side*(d*fill*.5+crease*fill*4)+.009*Math.sin(6*u+v));
+    }
+    if(side<0) {
+      const idx=geo.index.array;
+      for(let i=0;i<idx.length;i+=3)[idx[i],idx[i+1]]=[idx[i+1],idx[i]];
+    } else {
+      for(let i=0;i<64;i++)edge.push(new THREE.Vector3().fromBufferAttribute(p,i));
+      for(let i=0;i<44;i++)edge.push(new THREE.Vector3().fromBufferAttribute(p,65*i+64));
+      for(let i=64;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,65*44+i));
+      for(let i=44;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,65*i));
+    }
+    geo.computeVertexNormals();
+    group.add(new THREE.Mesh(geo,mat));
   }
-  geo.computeVertexNormals();
-  return geo;
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),240,.003,6,true),mat));
+  g.add(group);
 }
 
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
 function makeRoundedSlabGeo(w, h, d, r = 0.08) {
-  const s = new THREE.Shape();
-  const hw = w * 0.5;
-  const hd = d * 0.5;
-  const rr = Math.min(r, hw * 0.45, hd * 0.45);
-  s.moveTo(-hw + rr, -hd);
-  s.lineTo(hw - rr, -hd);
-  s.quadraticCurveTo(hw, -hd, hw, -hd + rr);
-  s.lineTo(hw, hd - rr);
-  s.quadraticCurveTo(hw, hd, hw - rr, hd);
-  s.lineTo(-hw + rr, hd);
-  s.quadraticCurveTo(-hw, hd, -hw, hd - rr);
-  s.lineTo(-hw, -hd + rr);
-  s.quadraticCurveTo(-hw, -hd, -hw + rr, -hd);
-  const geo = new THREE.ExtrudeGeometry(s, {
-    depth: Math.max(0.01, h - 0.04),
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.025,
-    bevelSegments: 5,
-    curveSegments: 20,
-  });
-  geo.rotateX(-Math.PI / 2);
-  geo.center();
-  return geo;
+  return new RoundedBoxGeometry(w, h, d, 8, Math.min(h/2, r));
 }
 
 function addGoldRibbon(parent, pts, radius, mat, closed = false) {
   const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), closed, 'centripetal');
-  const geo = new THREE.TubeGeometry(curve, Math.max(48, pts.length * 14), radius, 12, closed);
+  const geo = new THREE.TubeGeometry(curve, Math.max(48, pts.length * (pts.length>32?2:14)), radius, 12, closed);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -71,37 +62,57 @@ function addFloralVase(parent, mats, x, y, z, scale = 1) {
     new THREE.Vector2(0.042, 0.165),
     new THREE.Vector2(0.048, 0.18),
   ];
-  const vase = new THREE.Mesh(new THREE.LatheGeometry(pts, 24), mats.ceramicTaupe);
-  vase.castShadow = true;
+  const vase=new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(48),64),mats.ceramicTaupe);
   g.add(vase);
-
-  // Delicate curved floral branches with white blossoms & sage leaves
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.2;
-    const spread = 0.08 + (i % 3) * 0.055;
-    const topY = 0.28 + (i % 3) * 0.065;
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.15, 0),
-      new THREE.Vector3(Math.cos(a) * spread * 0.6, 0.22 + (i % 2) * 0.03, Math.sin(a) * spread * 0.6),
-      new THREE.Vector3(Math.cos(a) * spread, topY, Math.sin(a) * spread),
-    ]);
-    const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.003, 5, false), mats.stemDark);
-    g.add(stem);
-    for (let k = 0; k < 3; k++) {
-      const pt = curve.getPoint(0.55 + k * 0.22);
-      const bl = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), k === 0 ? mats.leafSage : mats.petalCream);
-      bl.position.copy(pt);
-      bl.scale.set(1.2, 0.7, 1.0);
-      g.add(bl);
+  const stems=[],leaves=[],petals=[];
+  const bud=new THREE.SphereGeometry(1,8,6);
+  for(let i=0;i<23;i++){
+    const a=i*2.39996,r=.055+.2*((i*17)%23)/23;
+    const base=new THREE.Vector3(.014*Math.cos(a),.145,.014*Math.sin(a));
+    const end=new THREE.Vector3(r*Math.cos(a),.57-.74*r+.049*Math.sin(6*a),.66*r*Math.sin(a));
+    const curve=new THREE.QuadraticBezierCurve3(base,base.clone().lerp(end,.5).add(new THREE.Vector3(0,.044,0)),end);
+    stems.push(new THREE.TubeGeometry(curve,12,.00165,5,false));
+    for(let k=0;k<9;k++){
+      const t=.39+k*.074,pt=curve.getPoint(t),angle=k*2.4+a;
+      const tip=pt.clone().add(new THREE.Vector3(.026*Math.cos(angle),.03,.026*Math.sin(angle)));
+      stems.push(new THREE.TubeGeometry(new THREE.LineCurve3(pt,tip),2,.00085,4,false));
+      const leaf=bud.clone().scale(.006,.025,.002).rotateZ(-.75).rotateY(-angle);
+      leaves.push(leaf.translate(...pt.lerp(tip,.55).toArray()));
+      if(k>3) for(let j=0;j<5;j++){
+        const b=j*1.257+k;
+        petals.push(bud.clone().scale(.0045,.006,.003).rotateZ(.6).rotateY(b).translate(tip.x+.004*Math.cos(b),tip.y+.002*Math.sin(j),tip.z+.004*Math.sin(b)));
+      }
     }
   }
+  for(const [items,mat] of [[stems,mats.stemDark],[leaves,mats.leafSage],[petals,mats.petalCream]])g.add(new THREE.Mesh(mergeGeometries(items),mat));
   parent.add(g);
   return g;
 }
 
+const sections = new WeakMap();
+function section(group, name) {
+  const entries = sections.get(group) || [];
+  entries.push({start: group.children.length, name});
+  sections.set(group, entries);
+}
 function enableShadows(group) {
+  const entries = sections.get(group) || [];
+  const children = group.children.slice();
+  entries.forEach(({start,name}, i)=>{
+    const part=new THREE.Group();
+    part.name=name;
+    part.add(...children.slice(start,entries[i+1]?.start));
+    group.add(part);
+  });
   group.traverse((o) => {
     if (o.isMesh) {
+      if(o.material.name==='walnut'){
+        const {position:p,uv}=o.geometry.attributes;
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+          uv.setXY(i,.51*x+.32*z+.47,.62*y+.14*z+.06*x+.026*Math.sin(4*x+2*y));
+        }
+      }
       o.castShadow = true;
       o.receiveShadow = true;
     }
@@ -116,13 +127,14 @@ export function buildWaveKingBed(mats) {
   const g = new THREE.Group();
   g.name = 'Sculptural_Wave_King_Bed';
 
+  section(g, 'headboard');
   // 1. Asymmetrical Sweeping Walnut Headboard Outer Silhouette (X: -1.48..+1.48, Y: 0..1.66)
   const hbShape = new THREE.Shape();
-  hbShape.moveTo(-1.26, 0.12);
+  hbShape.moveTo(-1.26, 0.045);
   hbShape.bezierCurveTo(-1.38, 0.65, -1.56, 1.32, -1.26, 1.6);
   hbShape.bezierCurveTo(-0.88, 1.84, -0.25, 1.56, 0.35, 1.42);
   hbShape.bezierCurveTo(0.88, 1.3, 1.38, 1.56, 1.48, 1.18);
-  hbShape.bezierCurveTo(1.56, 0.85, 1.34, 0.42, 1.24, 0.12);
+  hbShape.bezierCurveTo(1.56, 0.85, 1.34, 0.42, 1.24, 0.045);
   hbShape.closePath();
 
   const hbGeo = new THREE.ExtrudeGeometry(hbShape, {
@@ -137,112 +149,75 @@ export function buildWaveKingBed(mats) {
   hbMesh.position.set(0, 0, -1.16);
   g.add(hbMesh);
 
-  // Flowing Cream-Leather Upper Wave Cushion across right-center crest
-  const upperLeather = new THREE.Shape();
-  upperLeather.moveTo(-0.98, 1.56);
-  upperLeather.bezierCurveTo(-0.42, 1.66, 0.15, 1.38, 0.72, 1.36);
-  upperLeather.bezierCurveTo(1.16, 1.35, 1.42, 1.32, 1.42, 1.08);
-  upperLeather.bezierCurveTo(1.12, 1.22, 0.56, 1.15, 0.05, 1.24);
-  upperLeather.bezierCurveTo(-0.4, 1.32, -0.78, 1.42, -0.98, 1.56);
-  const ulMesh = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(upperLeather, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 5, curveSegments: 28 }),
-    mats.creamLeather
-  );
-  ulMesh.position.set(0, 0, -1.01);
-  g.add(ulMesh);
-
-  // Vertically Channel-Tufted Cream Leather Bolsters on Left Wave (6 sculpted channels!)
-  for (let i = 0; i < 6; i++) {
-    const x = -0.94 + i * 0.18;
-    const topH = 1.52 - i * 0.075 - Math.abs(i - 1.5) * 0.03;
-    const h = topH - 0.52;
-    const chan = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.088, Math.max(0.35, h - 0.18), 10, 16),
-      mats.creamLeather
-    );
-    chan.scale.set(1.02, 1.0, 0.48);
-    chan.position.set(x, 0.52 + h * 0.5, -0.98);
-    chan.rotation.z = 0.07 - i * 0.018;
-    g.add(chan);
+  // Sweep the crown and the padded flutes along cubic profiles.
+  const profile=(a,b,c,d)=>new THREE.CubicBezierCurve(...[a,b,c,d].map(p=>new THREE.Vector2(...p)));
+  function panel(left,right,z,puff,mat) {
+    const geo=new THREE.PlaneGeometry(1,1,56,42);
+    const pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const u=pos.getX(i)+.5,v=pos.getY(i)+.5;
+      const p=left.getPoint(v).lerp(right.getPoint(v),u);
+      const fullness=Math.pow(Math.sin(Math.PI*u)*Math.sin(Math.PI*v),.44);
+      pos.setXYZ(i,p.x,p.y,z+fullness*puff);
+    }
+    geo.computeVertexNormals();
+    const fabric=mat.clone();fabric.side=THREE.DoubleSide;
+    g.add(new THREE.Mesh(geo,fabric));
   }
+  const curves=[];
+  for(let k=0;k<=4;k++){
+    curves.push(profile([-.78+k*.206,.41],[-.62+k*.20,1.03],[-.84+k*.245,1.54-k*.085],[-1.228+.204*k,1.60-.044*k-.008*k*k]));
+    if(k)panel(curves[k-1],curves[k],-.978,.096,mats.creamLeather);
+  }
+  const crest=[[-1.27,1.59],[-.97,1.723],[-.42,1.654],[.36,1.466],[1.16,1.444],[1.405,1.28],[1.45,1.05]];
+  const lip=[[-1.27,1.59],[-.97,1.61],[-.42,1.454],[.36,1.207],[1.16,1.225],[1.375,1.17],[1.45,1.05]];
+  const spline=pts=>new THREE.CatmullRomCurve3(pts.map(([x,y])=>new THREE.Vector3(x,y,0)));
+  panel(spline(lip),spline(crest),-.969,.095,mats.creamLeather);
+  addGoldRibbon(g,lip.map(([x,y])=>[x,y,-.962]),.014,mats.brushedGold);
+  panel(profile([.01,.45],[.25,.91],[.99,1.12],[1.17,.5]),profile([.01,.45],[.32,.44],[.85,.45],[1.17,.5]),-.975,.12,mats.creamLeather);
+  panel(profile([-1.25,.41],[-1.31,.94],[-1.47,1.37],[-1.31,1.54]),profile([-.98,.41],[-.98,1.05],[-1.42,1.33],[-1.31,1.54]),-.977,.057,mats.creamLeather);
 
-  // Lower Right Flowing Cream-Leather Wave Cushion behind pillows
-  const lowRight = new THREE.Shape();
-  lowRight.moveTo(0.08, 0.5);
-  lowRight.bezierCurveTo(0.42, 0.96, 0.92, 1.04, 1.24, 0.72);
-  lowRight.lineTo(1.18, 0.42);
-  lowRight.lineTo(0.08, 0.42);
-  lowRight.closePath();
-  const lrMesh = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(lowRight, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.018, bevelSegments: 5, curveSegments: 24 }),
-    mats.creamLeather
-  );
-  lrMesh.position.set(0, 0, -1.01);
-  g.add(lrMesh);
-
-  // Sweeping Brushed-Gold 3D Ribbons tracing the Headboard Waves!
-  addGoldRibbon(g, [
-    [-1.28, 0.22, -0.99], [-1.36, 0.95, -0.99], [-1.24, 1.58, -0.99],
-    [-0.65, 1.66, -0.99], [0.08, 1.44, -0.99], [0.85, 1.38, -0.99],
-    [1.42, 1.24, -0.99], [1.34, 0.58, -0.99],
-  ], 0.02, mats.brushedGold);
-  addGoldRibbon(g, [
-    [-1.15, 1.52, -0.96], [-0.45, 1.38, -0.96], [0.28, 1.18, -0.96],
-    [0.98, 1.18, -0.96], [1.4, 1.04, -0.96],
-  ], 0.017, mats.brushedGold);
-  addGoldRibbon(g, [
-    [0.05, 0.62, -0.95], [0.58, 0.98, -0.95], [1.22, 0.78, -0.95],
-  ], 0.015, mats.brushedGold);
-
-  // 2. Curved Walnut & Cream-Leather Chamfered Platform Base (2.18m W x 2.22m D)
-  const baseWalnut = new THREE.Mesh(makeRoundedSlabGeo(2.18, 0.34, 2.18, 0.22), mats.walnut);
-  baseWalnut.position.set(0, 0.19, 0.02);
+  section(g, 'platform');
+  const baseWalnut=new THREE.Mesh(makeRoundedSlabGeo(2.10,.35,2.18,.128),mats.walnut);
+  baseWalnut.position.set(0,.18,.02);
   g.add(baseWalnut);
+  const rim=new THREE.Mesh(makeRoundedSlabGeo(2.014,.056,2.09,.03),mats.creamLeather);
+  rim.position.set(0,.344,.02);
+  g.add(rim);
+  addGoldRibbon(g,[[-1.007,.06,1.062],[-.97,.215,1.10],[-.82,.295,1.09],[0,.321,1.068],[.82,.295,1.09],[.97,.215,1.1],[1.007,.06,1.062]],.009,mats.brushedGold);
 
-  // Sculpted cream-leather corner accents + swept gold corner trim on footboard
-  const footTrim = new THREE.Mesh(makeRoundedSlabGeo(2.22, 0.06, 2.22, 0.24), mats.creamLeather);
-  footTrim.position.set(0, 0.36, 0.02);
-  g.add(footTrim);
-
-  addGoldRibbon(g, [
-    [-1.08, 0.06, 0.92], [-1.02, 0.34, 1.08], [0, 0.37, 1.12],
-    [1.02, 0.34, 1.08], [1.08, 0.06, 0.92],
-  ], 0.016, mats.brushedGold);
-
+  section(g, 'mattress');
   // 3. Plush Mattress, Layered Linen Duvet & Ribbed Draped Throw Blanket
   const mattress = new THREE.Mesh(makeRoundedSlabGeo(1.94, 0.3, 2.02, 0.14), mats.beddingLinen);
   mattress.position.set(0, 0.52, -0.02);
   g.add(mattress);
 
+  section(g, 'throw');
   // Folded ribbed taupe throw blanket cascading gracefully over the left-front side (exact reference detail!)
-  const throwTop = new THREE.Mesh(makeRoundedSlabGeo(0.56, 0.05, 1.48, 0.08), mats.ribbedThrow);
-  throwTop.position.set(-0.74, 0.68, 0.12);
-  g.add(throwTop);
-  const throwDrop = new THREE.Mesh(makeRoundedSlabGeo(0.06, 0.42, 1.44, 0.04), mats.ribbedThrow);
-  throwDrop.position.set(-1.0, 0.47, 0.12);
-  throwDrop.rotation.z = 0.08;
-  g.add(throwDrop);
+  const path = new THREE.CatmullRomCurve3([
+    [-1.161,.102],[-1.07,.43],[-.989,.621],[-.85,.674],[.05,.68],[.86,.677],[.979,.599]
+  ].map(([x,y])=>new THREE.Vector3(x,y,0)));
+  const blanket = new THREE.PlaneGeometry(1,1,120,60);
+  const pos = blanket.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const u=pos.getX(i)+.5, v=pos.getY(i);
+    const p=path.getPointAt(u), n=path.getTangentAt(u);
+    const fold=.008*Math.sin(v*19+u*2)+.003*Math.cos(v*48)+.009*Math.exp(-((v+.39)**2)*1300);
+    pos.setXYZ(i,p.x-n.y*fold,p.y+n.x*fold,.18+v*.68+.021*Math.sin(u*7)+.017*Math.sin(v*14)*Math.pow(1-u,5));
+  }
+  blanket.computeVertexNormals();
+  const textile=mats.ribbedThrow.clone();
+  textile.side=THREE.DoubleSide;
+  g.add(new THREE.Mesh(blanket,textile));
 
+  section(g, 'pillows');
   // Layered Sculpted Pillows (2 King back + 2 Medium cream + 1 Center lumbar + 2 small flankers)
-  const pBack = makePillowGeo(0.74, 0.26, 0.46);
-  const pMid = makePillowGeo(0.58, 0.24, 0.38);
-  const pLumbar = makePillowGeo(0.46, 0.22, 0.22);
-  for (const px of [-0.46, 0.46]) {
-    const pb = new THREE.Mesh(pBack, mats.beddingLinen);
-    pb.position.set(px, 0.78, -0.74);
-    pb.rotation.x = 0.32;
-    g.add(pb);
+  for(const side of [-1,1]){
+    pillow(g,mats.beddingLinen,.89,.49,.235,.438*side,.865,-.726,.255,side*.042);
+    pillow(g,mats.creamLeather,.708,.345,.194,.383*side,.803,-.524,.19,side*.06);
+    pillow(g,mats.beddingLinen,.407,.234,.18,.315*side,.765,-.369,.154,side*.04);
   }
-  for (const px of [-0.42, 0.42]) {
-    const pm = new THREE.Mesh(pMid, mats.creamLeather);
-    pm.position.set(px, 0.76, -0.52);
-    pm.rotation.x = 0.24;
-    g.add(pm);
-  }
-  const pl = new THREE.Mesh(pLumbar, mats.ribbedThrow);
-  pl.position.set(0, 0.74, -0.34);
-  pl.rotation.x = 0.14;
-  g.add(pl);
+  pillow(g,mats.ribbedThrow,.49,.20,.16,0,.76,-.27,.12,-.018);
 
   return enableShadows(g);
 }
@@ -254,19 +229,17 @@ export function buildLoopNightstandWithLamp(mats, mirror = false) {
   const g = new THREE.Group();
   g.name = mirror ? 'Loop_Nightstand_Lamp_Right' : 'Loop_Nightstand_Lamp_Left';
 
+  section(g, 'nightstand');
   // Organic C-Loop Walnut Outer Frame with Sculpted Open Hollow Center
   const outer = new THREE.Shape();
-  outer.moveTo(-0.34, 0.24);
-  outer.bezierCurveTo(-0.36, 0.48, -0.18, 0.52, 0.18, 0.5);
-  outer.bezierCurveTo(0.36, 0.49, 0.38, 0.34, 0.36, 0.22);
-  outer.bezierCurveTo(0.34, 0.04, 0.18, 0.0, -0.06, 0.0);
-  outer.bezierCurveTo(-0.28, 0.0, -0.34, 0.1, -0.34, 0.24);
-
-  const hole = new THREE.Path();
-  hole.moveTo(-0.18, 0.18);
-  hole.bezierCurveTo(-0.18, 0.28, 0.18, 0.28, 0.2, 0.18);
-  hole.bezierCurveTo(0.22, 0.09, -0.18, 0.09, -0.18, 0.18);
-  outer.holes.push(hole);
+  outer.moveTo(.29,.498);
+  outer.lineTo(-.12,.498);
+  outer.bezierCurveTo(-.46,.498,-.42,.01,-.115,.01);
+  outer.bezierCurveTo(.04,.01,.225,.005,.257,.099);
+  outer.bezierCurveTo(.035,.045,-.239,.089,-.239,.268);
+  outer.bezierCurveTo(-.239,.374,-.186,.424,-.105,.424);
+  outer.lineTo(.29,.424);
+  outer.closePath();
 
   const loopGeo = new THREE.ExtrudeGeometry(outer, {
     depth: 0.42,
@@ -281,36 +254,35 @@ export function buildLoopNightstandWithLamp(mats, mirror = false) {
   g.add(loopMesh);
 
   // Cantilevered Walnut Drawer Box integrated into the top half of the loop
-  const drawer = new THREE.Mesh(makeRoundedSlabGeo(0.46, 0.16, 0.44, 0.04), mats.walnut);
-  drawer.position.set(0.06, 0.38, 0.02);
+  const drawer = new THREE.Mesh(makeRoundedSlabGeo(0.50, 0.203, 0.46, 0.08), mats.walnut);
+  drawer.position.set(0.069, 0.373, 0.018);
   g.add(drawer);
   // Subtle cream-leather top inlay pad
-  const topInlay = new THREE.Mesh(makeRoundedSlabGeo(0.56, 0.022, 0.42, 0.08), mats.creamLeather);
+  const topInlay = new THREE.Mesh(makeRoundedSlabGeo(0.51, 0.022, 0.42, 0.08), mats.creamLeather);
   topInlay.position.set(0.02, 0.515, 0);
   g.add(topInlay);
 
-  // Gleaming Brushed-Gold Front Ribbon Edge tracing the C-Loop!
   addGoldRibbon(g, [
-    [-0.33, 0.24, 0.235], [-0.26, 0.48, 0.235], [0.18, 0.495, 0.235],
-    [0.35, 0.34, 0.235], [0.24, 0.05, 0.235], [-0.14, 0.04, 0.235],
-  ], 0.015, mats.brushedGold, true);
-  // Gold slim drawer handle bar
-  addGoldRibbon(g, [[-0.08, 0.39, 0.255], [0.2, 0.39, 0.255]], 0.008, mats.brushedGold);
+    [.286,.489,.24],[-.119,.489,.24],[-.259,.378,.24],[-.252,.193,.24],
+    [-.128,.097,.24],[.07,.069,.24],[.243,.097,.24]
+  ], .011, mats.brushedGold);
 
+  section(g, 'lamp');
   // Smoked-Amber Glass Globe Table Lamp on Brushed-Gold Cylinder Base
-  const lampX = 0.04;
+  const lampX = 0.082;
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.14, 24), mats.brushedGold);
   base.position.set(lampX, 0.59, -0.02);
   g.add(base);
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), mats.warmBulb);
   bulb.position.set(lampX, 0.74, -0.02);
   g.add(bulb);
-  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), mats.amberGlass);
-  globe.position.set(lampX, 0.76, -0.02);
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.133, 72, 48), mats.amberGlass);
+  globe.position.set(lampX, 0.768, -0.02);
   g.add(globe);
 
+  section(g, 'flowers');
   // Small floral ceramic vase beside the globe lamp
-  addFloralVase(g, mats, -0.18, 0.52, 0.06, 0.78);
+  addFloralVase(g, mats, -0.18, 0.52, 0.06, 0.67);
 
   if (mirror) g.scale.x = -1;
   return enableShadows(g);
@@ -332,9 +304,10 @@ export function buildRibbonBench(mats) {
   s.bezierCurveTo(-0.46, 0.0, -0.78, 0.02, -0.78, 0.22);
 
   const h = new THREE.Path();
-  h.moveTo(-0.56, 0.2);
-  h.bezierCurveTo(-0.54, 0.32, 0.54, 0.32, 0.56, 0.2);
-  h.bezierCurveTo(0.56, 0.09, -0.56, 0.09, -0.56, 0.2);
+  h.moveTo(-.582,.124);
+  h.bezierCurveTo(-.58,.225,.21,.338,.47,.31);
+  h.bezierCurveTo(.687,.287,.682,.051,.5,.05);
+  h.bezierCurveTo(-.11,.029,-.594,.027,-.582,.124);
   s.holes.push(h);
 
   const benchGeo = new THREE.ExtrudeGeometry(s, {
@@ -349,18 +322,13 @@ export function buildRibbonBench(mats) {
   g.add(new THREE.Mesh(benchGeo, mats.walnut));
 
   // Curved Cream-Leather Upholstered Top Seat Cushion (smooth rounded oval pad hugging bench)
-  const seat = new THREE.Mesh(makeRoundedSlabGeo(1.26, 0.085, 0.44, 0.18), mats.creamLeather);
-  seat.position.set(0, 0.475, 0);
+  const seat=new THREE.Mesh(new THREE.SphereGeometry(1,80,40),mats.creamLeather);
+  seat.scale.set(.77,.143,.26);
+  seat.position.y=.415;seat.rotation.z=.046;
   g.add(seat);
+  for(const z of [.258,-.258]) addGoldRibbon(g,h.getSpacedPoints(96).slice(0,-1).map(p=>[p.x,p.y,z]),.012,mats.brushedGold,true);
 
-  // Continuous Front & Back Brushed-Gold Ribbon Trim
-  for (const rz of [0.255, -0.255]) {
-    addGoldRibbon(g, [
-      [-0.76, 0.22, rz], [-0.56, 0.44, rz], [0, 0.46, rz], [0.56, 0.44, rz],
-      [0.76, 0.22, rz], [0.54, 0.03, rz], [0, 0.025, rz], [-0.54, 0.03, rz],
-    ], 0.015, mats.brushedGold, true);
-  }
-
+  addGoldRibbon(g,[[-.642,.046,.25],[-.685,.148,.257],[-.572,.282,.257],[-.206,.39,.257],[.426,.424,.257],[.693,.357,.25]],.008,mats.brushedGold);
   return enableShadows(g);
 }
 
@@ -368,116 +336,129 @@ export function buildRibbonBench(mats) {
 // PIECE 04: SCULPTURAL WAVE DRESSER & ASYMMETRIC MIRROR
 // =========================================================================
 export function buildWaveDresserWithMirror(mats) {
-  const g = new THREE.Group();
-  g.name = 'Sculptural_Wave_Dresser_Mirror';
+  const g=new THREE.Group();
+  g.name='Wave vanity';
+  const wood=mats.walnut.clone();
+  wood.color.setHex(0x684333);
+  function place(geo,mat,x,y,z){
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.set(x,y,z);
+    g.add(mesh);
+    return mesh;
+  }
+  function solid(shape,depth,round,z,mat) {
+    return place(new THREE.ExtrudeGeometry(shape,{
+      depth,bevelThickness:round,bevelSize:round,bevelSegments:12,curveSegments:64
+    }),mat,0,0,z);
+  }
+  section(g,'dresser');
+  // The cabinet is 560 mm deep. Both long faces carry the same inlay.
+  const body=new THREE.Shape();
+  body.moveTo(-.678,.069);
+  body.bezierCurveTo(-.84,.168,-.895,.407,-.813,.555);
+  body.quadraticCurveTo(-.8,.573,-.759,.573);
+  body.lineTo(.759,.573);
+  body.quadraticCurveTo(.8,.573,.813,.555);
+  body.bezierCurveTo(.895,.407,.84,.168,.678,.069);
+  body.bezierCurveTo(.45,.086,-.45,.086,-.678,.069);
+  solid(body,.47,.045,-.235,wood);
 
-  // 1. Sculpted Organic Walnut Credenza Body (1.72m W x 0.76m H x 0.50m D)
-  const bodyShape = new THREE.Shape();
-  bodyShape.moveTo(-0.74, 0.06);
-  bodyShape.bezierCurveTo(-0.92, 0.22, -0.94, 0.64, -0.76, 0.76);
-  bodyShape.lineTo(0.76, 0.76);
-  bodyShape.bezierCurveTo(0.94, 0.64, 0.92, 0.22, 0.74, 0.06);
-  bodyShape.closePath();
-
-  const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-    depth: 0.46,
-    bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.028,
-    bevelSegments: 6,
-    curveSegments: 28,
-  });
-  bodyGeo.translate(0, 0, -0.23);
-  g.add(new THREE.Mesh(bodyGeo, mats.walnut));
-
-  // Sweeping Cream-Leather Lower-Left Diagonal Drawer Facade (exact signature motif!)
-  const lFront = new THREE.Shape();
-  lFront.moveTo(-0.72, 0.09);
-  lFront.bezierCurveTo(-0.84, 0.24, -0.84, 0.56, -0.72, 0.66);
-  lFront.bezierCurveTo(-0.22, 0.54, 0.28, 0.36, 0.66, 0.12);
-  lFront.closePath();
-  const lfMesh = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(lFront, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 4, curveSegments: 24 }),
-    mats.creamLeather
-  );
-  lfMesh.position.set(0, 0, 0.235);
-  g.add(lfMesh);
-
-  // Cream-Leather Top Cap
-  const topCap = new THREE.Mesh(makeRoundedSlabGeo(1.56, 0.035, 0.46, 0.12), mats.creamLeather);
-  topCap.position.set(0, 0.785, 0);
-  g.add(topCap);
-
-  // Diagonal Sweeping Brushed-Gold Ribbons across Dresser Face + Base Plinth
-  addGoldRibbon(g, [
-    [-0.78, 0.68, 0.268], [-0.25, 0.55, 0.268], [0.28, 0.38, 0.268], [0.76, 0.12, 0.268],
-  ], 0.016, mats.brushedGold);
-  addGoldRibbon(g, [
-    [-0.76, 0.11, 0.262], [0.0, 0.09, 0.262], [0.76, 0.11, 0.262],
-  ], 0.015, mats.brushedGold);
-  addGoldRibbon(g, [
-    [-0.82, 0.74, 0.245], [0.0, 0.76, 0.245], [0.82, 0.74, 0.245],
-  ], 0.014, mats.brushedGold);
-  // Subtle recessed gold plinth feet
-  for (const fx of [-0.58, 0.58]) {
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.07, 16), mats.brushedGold);
-    foot.position.set(fx, 0.035, 0);
-    g.add(foot);
+  const wave=new THREE.Shape();
+  wave.moveTo(-.811,.558);
+  wave.bezierCurveTo(-.515,.435,.224,.545,.66,.064);
+  wave.bezierCurveTo(.472,.136,-.399,.091,-.542,.11);
+  wave.bezierCurveTo(-.802,.122,-.91,.373,-.811,.558);
+  const seamMat=new THREE.MeshStandardMaterial({color:0x251408,roughness:.66});
+  for(const side of [1,-1]){
+    const inlay=solid(wave,.009,.004,.277,mats.creamLeather);
+    inlay.position.z*=side;
+    inlay.rotation.y=side<0?Math.PI:0;
+    const p=wave.getPoints(60).slice(0,-1).map(v=>[v.x*side,v.y,.289*side]);
+    addGoldRibbon(g,p,.0048,mats.brushedGold,true);
+    const cross=wave.curves[0].getPoints(1000).find(v=>v.y<=.342).x;
+    addGoldRibbon(g,[[-.842*side,.342,.29*side],[cross*side,.342,.29*side]],.0027,seamMat);
+    addGoldRibbon(g,[[cross*side,.342,.281*side],[.846*side,.342,.281*side]],.0027,seamMat);
+    // Tapered brass blade with a rounded crown, flush at each tip.
+    const blade=new THREE.Shape();
+    blade.moveTo(-.176,.476);
+    blade.bezierCurveTo(.11,.516,.565,.558,.783,.565);
+    blade.quadraticCurveTo(.794,.562,.779,.554);
+    blade.bezierCurveTo(.465,.531,.014,.482,-.176,.476);
+    const pull=solid(blade,.01,.0018,.279,mats.brushedGold);
+    pull.rotation.y=side<0?Math.PI:0;
+    pull.position.z*=side;
+    const foot=place(new THREE.CapsuleGeometry(.067,.38,10,32),mats.brushedGold,.657*side,.022,0);
+    foot.rotation.x=Math.PI/2;
+    foot.scale.z=.33;
+    const flare=new THREE.Shape();
+    flare.moveTo(-.815,.274);
+    flare.bezierCurveTo(-.746,.1,-.562,.112,-.444,.108);
+    flare.bezierCurveTo(-.579,.105,-.619,.083,-.643,.01);
+    flare.lineTo(-.687,.01);
+    flare.bezierCurveTo(-.713,.095,-.806,.159,-.815,.274);
+    const heel=solid(flare,.036,.004,.25,mats.brushedGold);
+    heel.position.z*=side;
+    heel.rotation.y=side<0?Math.PI:0;
   }
 
-  // 2. Tilted Asymmetric Organic Wave Mirror above Dresser (high left -> low tapered right!)
-  const mirOuter = new THREE.Shape();
-  mirOuter.moveTo(-0.74, 0.94);
-  mirOuter.bezierCurveTo(-0.84, 1.24, -0.78, 1.66, -0.46, 1.66);
-  mirOuter.bezierCurveTo(0.02, 1.65, 0.52, 1.54, 0.76, 1.38);
-  mirOuter.bezierCurveTo(0.88, 1.28, 0.86, 1.0, 0.66, 0.94);
-  mirOuter.closePath();
+  section(g,'mirror');
+  // The frame sits 27 mm from the rear, leaving 443 mm in front.
+  const rear=-.208;
+  for(const x of [-.447,.447]){
+    place(makeRoundedSlabGeo(.078,.121,.046,.005),wood,x,.666,rear);
+  }
+  const frame=new THREE.Shape();
+  frame.moveTo(-.486,.697);
+  frame.bezierCurveTo(-.642,.697,-.745,.811,-.745,.978);
+  frame.bezierCurveTo(-.745,1.091,-.68,1.151,-.487,1.14);
+  frame.bezierCurveTo(-.185,1.119,.196,1.088,.429,1.062);
+  frame.bezierCurveTo(.63,1.04,.742,.943,.742,.812);
+  frame.bezierCurveTo(.742,.738,.694,.696,.584,.696);
+  frame.closePath();
+  solid(frame,.054,.018,rear-.027,wood);
+  for(const side of [-1,1]){
+    const pane=place(new THREE.ShapeGeometry(frame,72),mats.mirrorGlass,0,.091,rear+side*.0458);
+    pane.scale.set(.949,.9,1);
 
-  const mirFrame = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(mirOuter, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 5, curveSegments: 32 }),
-    mats.walnut
-  );
-  mirFrame.position.set(0, 0, -0.16);
-  g.add(mirFrame);
-
-  // Inner reflective mirror plane scaled cleanly inside the walnut shell
-  const mirGlass = new THREE.Mesh(new THREE.ShapeGeometry(mirOuter, 32), mats.mirrorGlass);
-  mirGlass.scale.set(0.91, 0.86, 1);
-  mirGlass.position.set(0.01, 0.17, -0.068);
-  g.add(mirGlass);
-
-  // Brushed-gold mirror bezel ribbon
-  addGoldRibbon(g, [
-    [-0.72, 0.96, -0.065], [-0.74, 1.48, -0.065], [-0.42, 1.63, -0.065],
-    [0.24, 1.54, -0.065], [0.74, 1.34, -0.065], [0.68, 0.96, -0.065],
-  ], 0.014, mats.brushedGold, true);
-
-  // Styling: floral vase on left + stacked luxury art books on right
-  addFloralVase(g, mats, -0.58, 0.8, 0.04, 1.05);
-  const b1 = new THREE.Mesh(makeRoundedSlabGeo(0.28, 0.032, 0.22, 0.02), mats.creamLeather);
-  b1.position.set(0.45, 0.82, 0.05);
-  g.add(b1);
-  const b2 = new THREE.Mesh(makeRoundedSlabGeo(0.24, 0.028, 0.19, 0.02), mats.ribbedThrow);
-  b2.position.set(0.46, 0.85, 0.04);
-  b2.rotation.y = 0.12;
-  g.add(b2);
-
+    pane.material.side=THREE.DoubleSide;
+    const trim=frame.getPoints(48).slice(0,-1).map(v=>[v.x*.949,v.y*.9+.091,rear+side*.046]);
+    addGoldRibbon(g,trim,.006,mats.brushedGold,true);
+  }
   return enableShadows(g);
 }
 
-// =========================================================================
+function buildBooks(mats){
+  const g=new THREE.Group();
+  const b1 = new THREE.Mesh(makeRoundedSlabGeo(0.28, 0.032, 0.22, 0.002), mats.creamLeather);
+  b1.position.set(0.45, 0.82, 0.05);
+  g.add(b1);
+  const b2 = new THREE.Mesh(makeRoundedSlabGeo(0.24, 0.028, 0.19, 0.002), mats.ribbedThrow);
+  b2.position.set(0.46, 0.85, 0.04);
+  b2.rotation.y = 0.12;
+  g.add(b2);
+  for(const [b,w,h,d] of [[b1,.279,.025,.219],[b2,.239,.021,.189]]){
+    const pages=new THREE.Mesh(makeRoundedSlabGeo(w,h,d,.001),mats.beddingLinen);
+    pages.position.copy(b.position);pages.position.z+=.001;pages.rotation.copy(b.rotation);g.add(pages);
+  }
+
+  return g;
+}
+
 // PIECE 05: SCULPTURAL VERTICAL TEARDROP VANITY & FLOATING DESK
 // =========================================================================
 export function buildSculpturalVanity(mats) {
   const g = new THREE.Group();
   g.name = 'Sculptural_Teardrop_Vanity';
 
+  section(g, 'vanity-mirror');
   // 1. Tall Sweeping Walnut Teardrop Pedestal & Full-Length Mirror (X: -0.45, Y: 0..1.76)
   const pod = new THREE.Shape();
-  pod.moveTo(-0.22, 0.0);
-  pod.bezierCurveTo(-0.32, 0.42, -0.26, 1.18, -0.08, 1.66);
-  pod.bezierCurveTo(0.02, 1.84, 0.22, 1.78, 0.25, 1.44);
-  pod.bezierCurveTo(0.28, 1.04, 0.16, 0.56, 0.24, 0.0);
+  pod.moveTo(-.228,.025);
+  pod.bezierCurveTo(-.32,.28,-.208,1.18,-.113,1.498);
+  pod.bezierCurveTo(-.045,1.796,.28,1.8,.286,1.493);
+  pod.bezierCurveTo(.313,1.066,.078,.644,.021,.524);
+  pod.bezierCurveTo(.07,.409,.264,.354,.287,.239);
+  pod.lineTo(.283,.025);
   pod.closePath();
 
   const podGeo = new THREE.ExtrudeGeometry(pod, {
@@ -491,18 +472,17 @@ export function buildSculpturalVanity(mats) {
   podGeo.translate(-0.36, 0, -0.14);
   g.add(new THREE.Mesh(podGeo, mats.walnut));
 
-  // Inner Vertical Oval Mirror inside upper teardrop
-  const ovalMirror = new THREE.Mesh(new THREE.CircleGeometry(0.19, 32), mats.mirrorGlass);
-  ovalMirror.scale.set(0.86, 2.75, 1);
-  ovalMirror.position.set(-0.32, 1.12, 0.14);
-  g.add(ovalMirror);
+  const glass=new THREE.Shape();
+  glass.moveTo(-.353,.546);
+  glass.bezierCurveTo(-.518,.699,-.505,1.269,-.431,1.505);
+  glass.bezierCurveTo(-.350,1.744,-.116,1.727,-.115,1.462);
+  glass.bezierCurveTo(-.101,1.128,-.211,.832,-.353,.546);
+  const face=new THREE.Mesh(new THREE.ShapeGeometry(glass,56),mats.mirrorGlass);
+  face.position.z=.137;g.add(face);
+  addGoldRibbon(g,glass.getSpacedPoints(84).slice(0,-1).map(v=>[v.x,v.y,.137]),.009,mats.brushedGold,true);
+  addGoldRibbon(g,[[-.082,.171,.132],[-.143,.309,.139],[-.363,.495,.139],[-.48,.688,.137],[-.496,1.22,.137],[-.411,1.615,.132]],.013,mats.brushedGold);
 
-  // Sweeping Brushed-Gold Ribbon wrapping from pedestal floor around the teardrop mirror!
-  addGoldRibbon(g, [
-    [-0.14, 0.08, 0.145], [-0.46, 0.46, 0.145], [-0.51, 1.12, 0.145],
-    [-0.36, 1.72, 0.145], [-0.14, 1.42, 0.145], [-0.16, 0.78, 0.145],
-  ], 0.016, mats.brushedGold);
-
+  section(g, 'desk');
   // 2. Cantilevered Curved Walnut & Cream-Leather Floating Vanity Desk (extending right)
   const desk = new THREE.Mesh(makeRoundedSlabGeo(0.92, 0.14, 0.42, 0.12), mats.walnut);
   desk.position.set(0.24, 0.74, 0.02);
@@ -511,17 +491,22 @@ export function buildSculpturalVanity(mats) {
   deskTop.position.set(0.24, 0.815, 0.02);
   g.add(deskTop);
   addGoldRibbon(g, [
-    [-0.2, 0.74, 0.235], [0.24, 0.74, 0.245], [0.68, 0.74, 0.22],
-  ], 0.012, mats.brushedGold);
+    [-.175,.689,.228],[.165,.757,.23],[.595,.805,.202],
+  ], 0.006, mats.brushedGold);
 
   // Vanity Tabletop Styling: Floral vase + golden perfume bottles + ceramic dish
+  section(g, 'flowers');
   addFloralVase(g, mats, 0.04, 0.82, -0.02, 0.92);
+  section(g, 'perfumes');
   for (const [bx, bh, br] of [[0.28, 0.12, 0.028], [0.36, 0.095, 0.024], [0.43, 0.08, 0.022]]) {
-    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(br * 0.85, br, bh, 16), mats.brushedGold);
-    bottle.position.set(bx, 0.825 + bh * 0.5, 0.06);
+    const bottle = new THREE.Mesh(makeRoundedSlabGeo(br*2,bh*.76,br*1.6,.008), mats.amberGlass);
+    bottle.position.set(bx, 0.826 + bh * 0.38, 0.06);
     g.add(bottle);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(br*.55,br*.55,bh*.24,36),mats.brushedGold);
+    cap.position.set(bx,.826+bh*.88,.06);g.add(cap);
   }
-  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.032, 20), mats.ceramicTaupe);
+  section(g, 'dish');
+  const dish = new THREE.Mesh(new THREE.LatheGeometry([[0,0],[.042,0],[.054,.006],[.065,.026],[.068,.04],[.064,.041],[.059,.027],[.05,.014],[.037,.009],[0,.009]].map(([x,y])=>new THREE.Vector2(x,y-.016)),64), mats.ceramicTaupe);
   dish.position.set(0.55, 0.84, 0.04);
   g.add(dish);
 
@@ -535,41 +520,22 @@ export function buildCurvedVanityStool(mats) {
   const g = new THREE.Group();
   g.name = 'Sculptural_Curved_Vanity_Stool';
 
-  // Sweeping Organic C/S-Curved Walnut Shell with Sculpted Hollow Opening
-  const s = new THREE.Shape();
-  s.moveTo(-0.24, 0.42);
-  s.bezierCurveTo(-0.26, 0.24, -0.18, 0.02, 0.04, 0.0);
-  s.bezierCurveTo(0.22, 0.0, 0.28, 0.14, 0.26, 0.34);
-  s.bezierCurveTo(0.24, 0.44, 0.12, 0.48, -0.04, 0.46);
-  s.closePath();
-
-  const cut = new THREE.Path();
-  cut.moveTo(-0.14, 0.16);
-  cut.bezierCurveTo(-0.12, 0.28, 0.08, 0.26, 0.1, 0.12);
-  cut.bezierCurveTo(0.1, 0.06, -0.14, 0.06, -0.14, 0.16);
-  s.holes.push(cut);
-
-  const shellGeo = new THREE.ExtrudeGeometry(s, {
-    depth: 0.38,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.022,
-    bevelSegments: 6,
-    curveSegments: 28,
-  });
-  shellGeo.translate(0, 0, -0.19);
-  g.add(new THREE.Mesh(shellGeo, mats.walnut));
-
-  // Plush Rounded Cream-Leather Cushion Top hugging curved walnut stool
-  const cush = new THREE.Mesh(makeRoundedSlabGeo(0.42, 0.085, 0.36, 0.14), mats.creamLeather);
-  cush.position.set(0.01, 0.48, 0);
-  g.add(cush);
-
-  // Brushed-Gold Ribbon Trim
-  for (const rz of [0.215, -0.215]) {
-    addGoldRibbon(g, [
-      [-0.22, 0.42, rz], [-0.18, 0.14, rz], [0.06, 0.025, rz], [0.24, 0.22, rz], [0.16, 0.44, rz],
-    ], 0.013, mats.brushedGold);
+  const s=new THREE.Shape();
+  s.moveTo(-.26,.36);
+  s.bezierCurveTo(-.30,.51,.23,.51,.25,.28);
+  s.bezierCurveTo(.28,.04,.20,.02,.14,.02);
+  s.lineTo(-.14,.02);
+  s.bezierCurveTo(-.19,.03,-.15,.23,-.105,.28);
+  s.bezierCurveTo(-.14,.32,-.245,.30,-.26,.36);
+  const body=new THREE.ExtrudeGeometry(s,{depth:.34,bevelSize:.018,bevelThickness:.024,bevelSegments:10,curveSegments:48});
+  body.translate(0,0,-.17);
+  g.add(new THREE.Mesh(body,mats.walnut));
+  const pad=new THREE.Mesh(new THREE.SphereGeometry(1,64,40),mats.creamLeather);
+  pad.scale.set(.266,.134,.175);pad.rotation.z=-.12;
+  pad.position.set(-.004,.407,0);
+  g.add(pad);
+  for(const z of [.194,-.194]){
+    addGoldRibbon(g,[[-.24,.403,z],[-.066,.369,z],[.106,.252,z],[.12,.098,z],[.067,.024,z],[-.126,.021,z]],.009,mats.brushedGold);
   }
 
   return enableShadows(g);
@@ -581,7 +547,7 @@ export const FURNITURE_CATALOG = [
     title: '01 · Sculptural Wave King Bed',
     subtitle: 'Figured Walnut · Channel-Tufted Cream Leather · Brushed-Gold Ribbon Trim',
     build: (mats) => buildWaveKingBed(mats),
-    camPos: [0.0, 1.55, 3.65],
+    camPos: [-1.32, 1.42, 4.05],
     target: [0.0, 0.72, -0.15],
   },
   {
@@ -597,7 +563,7 @@ export const FURNITURE_CATALOG = [
     title: '03 · Sculptural Ribbon Foot-of-Bed Bench',
     subtitle: 'Open Walnut Oval Loop · Brushed-Gold Piping · Curved Cream Leather Seat',
     build: (mats) => buildRibbonBench(mats),
-    camPos: [0.68, 0.76, 1.98],
+    camPos: [-0.62, 0.54, 1.86],
     target: [0.0, 0.26, 0.0],
   },
   {
@@ -605,8 +571,8 @@ export const FURNITURE_CATALOG = [
     title: '04 · Sculptural Wave Dresser & Asymmetric Mirror',
     subtitle: 'Diagonal Walnut & Cream-Leather Drawers · Brushed Gold · Wave Wall Mirror',
     build: (mats) => buildWaveDresserWithMirror(mats),
-    camPos: [0.15, 1.25, 2.95],
-    target: [0.0, 0.85, 0.0],
+    camPos: [1.52, 1.58, 2.48],
+    target: [0.0, 0.57, 0.0],
   },
   {
     id: '05-sculptural-vanity',
@@ -621,7 +587,55 @@ export const FURNITURE_CATALOG = [
     title: '06 · Sculptural Curved Vanity Stool',
     subtitle: 'Curved Walnut Ribbon Base · Brushed-Gold Edge · Plush Cream Leather Cushion',
     build: (mats) => buildCurvedVanityStool(mats),
-    camPos: [0.62, 0.58, 1.18],
+    camPos: [-0.54, 0.49, 1.04],
     target: [0.0, 0.26, 0.0],
   },
 ];
+
+// Standalone assets retain metre units. Set the pivot at the bottom centre.
+const parts = [
+  [2,'nightstand','Left nightstand'],[2,'nightstand','Right nightstand',true],
+  [2,'lamp','Amber globe lamp'],[4,'dresser','Wave dresser'],[4,'mirror','Wall mirror'],
+  [5,'vanity-mirror','Standing vanity mirror'],[5,'desk','Floating vanity desk'],
+  [1,'headboard','Upholstered headboard'],[1,'platform','Bed platform'],
+  [1,'mattress','Mattress'],[1,'throw','Ribbed throw'],[1,'pillows','Pillow set'],
+  [2,'flowers','Flowers and vase'],[4,'books','Stacked books'],[5,'perfumes','Perfume bottles'],[5,'dish','Ceramic dish']
+];
+parts.forEach(([source,key,label,flip],i)=>{
+  const number=String(i+7).padStart(2,'0');
+  FURNITURE_CATALOG.push({
+    id:number+'-'+label.toLowerCase().replaceAll(' ','-'), title:number+' · '+label,
+    subtitle:'Individual model · '+FURNITURE_CATALOG[source-1].title.split(' · ')[1],
+    build(mats){
+      const assembly=FURNITURE_CATALOG[source-1].build(mats);
+      const part=key==='books'?buildBooks(mats):assembly.getObjectByName(key);
+      part.removeFromParent();
+      assembly.traverse(o=>o.geometry?.dispose());
+      if(flip) part.scale.x=-1;
+      const box=new THREE.Box3().setFromObject(part,true);
+      const center=box.getCenter(new THREE.Vector3());
+      part.position.set(-center.x,-box.min.y,-center.z);
+      return new THREE.Group().add(part);
+    }
+  });
+});
+
+FURNITURE_CATALOG.push({
+  id:'23-bedside-ensemble', title:'23 · Complete bed setting',
+  subtitle:'King bed · Paired nightstands and lamps · Ribbon bench',
+  camPos:[-1.15,1.36,5.35],target:[0,.77,.04],
+  build(mats){
+    const set=new THREE.Group();
+    set.add(buildWaveKingBed(mats));
+    for(const side of [-1,1]){
+      const table=buildLoopNightstandWithLamp(mats,side>0);
+      if(side>0) table.remove(table.getObjectByName('flowers'));
+      table.position.set(side*1.484,.012,-.681);
+      set.add(table);
+    }
+    const bench=buildRibbonBench(mats);
+    bench.position.set(.022,.025,1.484);
+    set.add(bench);
+    return set;
+  }
+});

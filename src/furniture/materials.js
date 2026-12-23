@@ -1,3 +1,4 @@
+import veneer from './walnut.jpg';
 import * as THREE from 'three';
 
 function makeCanvas(w, h) {
@@ -29,50 +30,15 @@ function toTex(canvas, rx = 1, ry = 1, srgb = true) {
   return t;
 }
 
+const grain=await new THREE.TextureLoader().loadAsync(veneer);
+grain.colorSpace=THREE.SRGBColorSpace;
+grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+grain.anisotropy=8;
+
 export function createFurnitureMaterials() {
-  // 1. Rich Italian Figured Walnut Wood (deep satin brown with flowing dark grain)
-  const wCol = makeCanvas(1024, 1024);
-  const wBmp = makeCanvas(1024, 1024);
-  {
-    const ctx = wCol.getContext('2d');
-    const bctx = wBmp.getContext('2d');
-    const r = mulberry32(7331);
-    const baseG = ctx.createLinearGradient(0, 0, 1024, 1024);
-    baseG.addColorStop(0, '#5a3a26');
-    baseG.addColorStop(0.5, '#68442d');
-    baseG.addColorStop(1, '#4d3120');
-    ctx.fillStyle = baseG;
-    ctx.fillRect(0, 0, 1024, 1024);
-    bctx.fillStyle = '#888888';
-    bctx.fillRect(0, 0, 1024, 1024);
-
-    for (let i = 0; i < 180; i++) {
-      const y = (i / 180) * 1024;
-      const amp = 12 + r() * 28;
-      const dark = r() > 0.35;
-      ctx.strokeStyle = dark
-        ? `rgba(28, 15, 8, ${0.12 + r() * 0.24})`
-        : `rgba(155, 110, 72, ${0.08 + r() * 0.14})`;
-      ctx.lineWidth = 1.2 + r() * 4.5;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(320, y + amp, 700, y - amp, 1024, y + (r() - 0.5) * 12);
-      ctx.stroke();
-
-      bctx.strokeStyle = dark ? 'rgba(60,60,60,0.3)' : 'rgba(180,180,180,0.22)';
-      bctx.lineWidth = 1.5;
-      bctx.beginPath();
-      bctx.moveTo(0, y);
-      bctx.bezierCurveTo(320, y + amp, 700, y - amp, 1024, y);
-      bctx.stroke();
-    }
-  }
+  // Poly Haven, Black Walnut Veneer 02 (CC0), photographed by the Poly Haven team.
   const walnut = new THREE.MeshStandardMaterial({
-    map: toTex(wCol, 1.4, 1.4, true),
-    bumpMap: toTex(wBmp, 1.4, 1.4, false),
-    bumpScale: 0.012,
-    roughness: 0.34,
-    metalness: 0.06,
+    map: grain, color:0x693f32, roughness:.35, metalness:0,
   });
 
   // 2. Soft Cream / Champagne Nappa Leather (fine pebbled sheen)
@@ -98,7 +64,7 @@ export function createFurnitureMaterials() {
     }
   }
   const creamLeather = new THREE.MeshStandardMaterial({
-    map: toTex(lCol, 3, 3, true),
+    color:0xe7d8cc, map: toTex(lCol, 3, 3, true),
     bumpMap: toTex(lBmp, 3, 3, false),
     bumpScale: 0.008,
     roughness: 0.56,
@@ -127,7 +93,7 @@ export function createFurnitureMaterials() {
   const throwCol = makeCanvas(512, 512);
   {
     const ctx = throwCol.getContext('2d');
-    ctx.fillStyle = '#cfc0ac';
+    ctx.fillStyle = '#b99e88';
     ctx.fillRect(0, 0, 512, 512);
     for (let x = 0; x < 512; x += 8) {
       ctx.fillStyle = 'rgba(92,76,60,0.16)';
@@ -139,13 +105,13 @@ export function createFurnitureMaterials() {
   const ribbedThrow = new THREE.MeshStandardMaterial({
     map: toTex(throwCol, 4, 4, true),
     bumpMap: toTex(throwCol, 4, 4, false),
-    bumpScale: 0.018,
+    bumpScale: 0.002,
     roughness: 0.92,
   });
 
   // 4. Brushed Champagne Gold Metallic Ribbon Trim (hero accent on every piece!)
   const brushedGold = new THREE.MeshStandardMaterial({
-    color: 0xd9bb7c,
+    color: 0xddb989,
     roughness: 0.22,
     metalness: 0.9,
   });
@@ -192,7 +158,7 @@ export function createFurnitureMaterials() {
   const petalCream = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.75 });
   const leafSage = new THREE.MeshStandardMaterial({ color: 0x737d62, roughness: 0.82 });
 
-  return {
+  const all = {
     walnut,
     creamLeather,
     beddingLinen,
@@ -206,4 +172,6 @@ export function createFurnitureMaterials() {
     petalCream,
     leafSage,
   };
+  for(const [name,m] of Object.entries(all)) m.name=name;
+  return all;
 }

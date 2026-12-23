@@ -155,6 +155,7 @@
   .hidden { display: none !important; }
 
   @media (max-width: 640px) {
+    #scene-badge {display:none}
     .help-cols { grid-template-columns: 1fr; }
     #minimap-panel { width: 210px; }
     #custom-panel { width: 256px; }
@@ -165,7 +166,7 @@
 <body>
   <div id="viewport"></div>
 
-  <div id="scene-badge">Villa 512 · <span>A · Onyx Wave</span> · Architectural Shell (Ready for 3D Furniture)</div>
+  <div id="scene-badge">Villa 512 · <span>A · Onyx Wave</span> · Master Bedroom</div>
 
   <!-- Top-Right Views -->
   <nav id="view-menu" aria-label="Room Views">
@@ -178,7 +179,7 @@
   <!-- Interactive Exact CAD Floor Plan Minimap -->
   <aside id="minimap-panel" class="hidden" aria-label="CAD Floor Plan">
     <div class="panel-hdr">
-      <span>CAD Floor Plan (Empty Shell)</span>
+      <span>CAD Floor Plan</span>
       <button class="panel-close" id="minimap-close">&times;</button>
     </div>
     <svg id="minimap-svg" viewBox="0 0 260 200">
@@ -203,11 +204,14 @@
       <rect x="140" y="165" width="100" height="15" fill="#3d2d20" stroke="#856b50" stroke-width="0.8"/>
       <rect x="225" y="110" width="15" height="55" fill="#3d2d20" stroke="#856b50" stroke-width="0.8"/>
 
+      <g class="map-pin" data-view="dresser"><title>Wave dresser</title>
+        <rect x="20" y="55" width="16" height="48" rx="5" fill="#75432c" stroke="#e8c064"/>
+      </g>
       <!-- Clickable Room Pins -->
       <g class="map-pin" data-view="onyx_wall">
         <circle cx="44" cy="79" r="5" fill="#e8c064"/>
         <text class="map-lbl" x="25" y="138">MASTER BEDROOM</text>
-        <text class="map-dim" x="25" y="147">14′-9″ × 20′-0″ · Open</text>
+        <text class="map-dim" x="25" y="147">14′-9″ × 20′-0″</text>
       </g>
       <g class="map-pin" data-view="dress">
         <circle cx="182" cy="142" r="5" fill="#e8c064"/>
@@ -271,6 +275,7 @@
     </div>
 
     <div class="cg">
+      <label class="cg-label"><input type="checkbox" id="dresser-plant" checked> Plant on dresser</label>
       <div class="cg-label">Opposite Wall Design</div>
       <div class="swatch-grid tri">
         <button class="swatch-btn active" data-west="walnut">Walnut</button>
@@ -320,14 +325,14 @@
         <div class="help-col">
           <h3>Mouse / Touch</h3>
           <div class="help-row"><strong>Drag</strong>Look around or orbit Dollhouse 3D</div>
-          <div class="help-row"><strong>Click / Tap Floor</strong>Walk smoothly anywhere inside the empty bedroom, dress &amp; bath</div>
+          <div class="help-row"><strong>Click / Tap Floor</strong>Walk smoothly anywhere inside the bedroom, dress &amp; bath</div>
           <div class="help-row"><strong>Scroll / Pinch</strong>Step forward or zoom Dollhouse</div>
         </div>
         <div class="help-col">
           <h3>Keyboard</h3>
           <div class="help-row"><strong><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> / Arrows</strong>Walk freely with wall collision</div>
           <div class="help-row"><strong><span class="kbd">Q</span> / <span class="kbd">E</span></strong>Adjust eye height</div>
-          <div class="help-row"><strong><span class="kbd">1</span> – <span class="kbd">8</span></strong>Jump to architectural views</div>
+          <div class="help-row"><strong><span class="kbd">1</span> – <span class="kbd">9</span></strong>Jump to architectural views</div>
         </div>
         <div class="help-col">
           <h3>Lighting &amp; Design</h3>

@@ -10,7 +10,7 @@ const outPublic = path.join(outPublicDir, 'index.html');
 const result = await esbuild.build({
   entryPoints: [path.join(root, 'src/main.js')],
   bundle: true,
-  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl' },
+  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.hdr': 'dataurl' },
   minify: true,
   format: 'esm',
   write: false,

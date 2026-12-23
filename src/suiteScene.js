@@ -1,3 +1,7 @@
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { createFurnitureMaterials } from './furniture/materials.js';
+import { buildWaveDresserWithMirror } from './furniture/pieces.js';
+import { pottedPlant } from './furniture/plant.js';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 
@@ -115,16 +119,16 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   }
 
   // =========================================================================
-  // GLOBAL ARCHITECTURAL LIGHTING RIG (Sunlit Daylight + Physical RectAreaLights)
+  // GLOBAL ARCHITECTURAL LIGHTING RIG (Physically Balanced Daylight + RectAreaLights)
   // =========================================================================
-  const hemi = new THREE.HemisphereLight(0xfff7ea, 0xb89e82, 0.72);
+  const hemi = new THREE.HemisphereLight(0xfff4e2, 0x5c4228, 0.34);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0xfff3e0, 0.16);
+  const ambient = new THREE.AmbientLight(0xffeed6, 0.06);
   scene.add(ambient);
 
   // Soft morning sunlight streaming diagonally through North black-framed window
-  const sun = new THREE.DirectionalLight(0xffeed0, 1.95);
+  const sun = new THREE.DirectionalLight(0xffe9c6, 1.5);
   sun.position.set(1.4, 5.8, -5.8);
   sun.target.position.set(2.6, 0.35, 2.7);
   sun.castShadow = true;
@@ -140,8 +144,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   sun.shadow.normalBias = 0.015;
   scene.add(sun, sun.target);
 
-  // Physical North Window Daylight Area Light (casts genuine rectangular window sheen on oak floor & onyx!)
-  const windowAreaLight = new THREE.RectAreaLight(0xfff6e6, 3.4, 2.8, 2.2);
+  // Physical North Window Daylight Area Light (calibrated so West plaster never clips white!)
+  const windowAreaLight = new THREE.RectAreaLight(0xfff5e4, 1.65, 2.8, 2.2);
   windowAreaLight.position.set(2.04, 1.72, 0.06);
   windowAreaLight.lookAt(2.15, 1.35, 3.2);
   suite.add(windowAreaLight);
@@ -151,7 +155,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   addBox(suite, 9.2, 0.24, 6.9, new THREE.MeshStandardMaterial({ color: 0xe3d8ca, roughness: 0.92 }), 4.19, -0.14, 3.05, false);
 
-  // 1. Master Bedroom Floor (Clean, unobstructed empty floor ready for custom 3D furniture)
+  // 1. Master Bedroom Floor
   const bedFloor = addBox(suite, 4.52, 0.04, 6.12, mats.bedroomFloorMat, 2.25, -0.02, 3.05);
   bedFloor.userData.walkable = true;
   bedFloor.userData.room = 'bedroom';
@@ -224,42 +228,36 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 2.96, 0.035, 0.42, mats.warmTaupeTrimMat, 2.04, 0.455, 0.2);
   addBox(suite, 2.96, 0.06, 0.04, mats.darkWalnutMat, 2.04, 0.03, 0.38);
 
-  // Crisp Matte-Black / Dark Espresso Steel Mullioned Window Frame (matching reference image!)
-  addBox(suite, 2.88, 0.068, 0.12, mats.darkBronzeFrame, 2.04, 0.58, -0.05);
-  addBox(suite, 2.88, 0.068, 0.12, mats.darkBronzeFrame, 2.04, 2.82, -0.05);
-  addBox(suite, 2.88, 0.048, 0.095, mats.darkBronzeFrame, 2.04, 2.34, -0.05);
+  // Crisp Matte-Black Steel Mullioned Window Frame (2 tall casements + transom matching reference!)
+  addBox(suite, 2.88, 0.072, 0.12, mats.darkBronzeFrame, 2.04, 0.58, -0.05);
+  addBox(suite, 2.88, 0.072, 0.12, mats.darkBronzeFrame, 2.04, 2.82, -0.05);
+  addBox(suite, 2.88, 0.05, 0.095, mats.darkBronzeFrame, 2.04, 2.34, -0.05);
   for (const mx of [0.62, 1.56, 2.52, 3.46]) {
-    addBox(suite, 0.058, 2.28, 0.12, mats.darkBronzeFrame, mx, 1.7, -0.05);
+    addBox(suite, 0.06, 2.28, 0.12, mats.darkBronzeFrame, mx, 1.7, -0.05);
   }
-  addBox(suite, 2.82, 2.2, 0.018, mats.showerGlassMat, 2.04, 1.7, -0.05, false);
+  addBox(suite, 2.82, 2.2, 0.016, mats.showerGlassMat, 2.04, 1.7, -0.05, false);
 
-  // Soft Volumetric Window Sunbeam Haze spilling gently into the room
-  const sunHaze = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.5), mats.sunbeamHaloMat);
-  sunHaze.position.set(2.04, 1.55, 0.58);
-  sunHaze.rotation.x = -0.35;
-  suite.add(sunHaze);
+  // Refined Recessed Curtain Cove Pelmet (stops cleanly before carved walnut corner!)
+  addBox(suite, 4.18, 0.16, 0.12, mats.ceilingPlasterMat, 2.1, CEIL_H - 0.08, 0.38, false);
+  addBox(suite, 4.08, 0.018, 0.028, mats.warmCoveGlow, 2.1, CEIL_H - 0.13, 0.31, false);
+  addCircuitLight('coves', 0xffe2b0, 0.72, 4.0, 2.0, 2.04, 2.98, 0.38);
 
-  // Recessed Ceiling Curtain Cove Pelmet + Concealed Warm LED Grazing Strip along North Window Wall
-  addBox(suite, 4.44, 0.22, 0.14, mats.ceilingPlasterMat, 2.22, CEIL_H - 0.11, 0.44, false);
-  addBox(suite, 4.38, 0.02, 0.035, mats.warmCoveGlow, 2.22, CEIL_H - 0.17, 0.36, false);
-  addCircuitLight('coves', 0xffe4b5, 1.25, 4.4, 1.8, 2.04, 2.96, 0.42);
+  // Pleated Belgian Linen Drapes & Sheer Panels emerging seamlessly from inside ceiling cove!
+  const leftSheer = new THREE.Mesh(createPleatedCurtainGeo(0.42, 3.22, 4.5, 0.025, 32, 10), mats.sheerCurtainMat);
+  leftSheer.position.set(0.84, 1.61, 0.14);
+  suite.add(leftSheer);
+  const rightSheer = new THREE.Mesh(createPleatedCurtainGeo(0.42, 3.22, 4.5, 0.025, 32, 10), mats.sheerCurtainMat);
+  rightSheer.position.set(3.22, 1.61, 0.14);
+  suite.add(rightSheer);
 
-  // Sculpted Pleated Floor-to-Ceiling Sheer Voile & Belgian Linen Outer Drapes
-  const sheerGeo = createPleatedCurtainGeo(2.96, 3.04, 24, 0.024, 96, 12);
-  const sheerMesh = new THREE.Mesh(sheerGeo, mats.sheerCurtainMat);
-  sheerMesh.position.set(2.04, 1.56, 0.14);
-  suite.add(sheerMesh);
-
-  const leftDrapeGeo = createPleatedCurtainGeo(0.76, 3.08, 6.0, 0.062, 48, 12);
-  const leftDrape = new THREE.Mesh(leftDrapeGeo, mats.drapeCurtainMat);
-  leftDrape.position.set(0.42, 1.54, 0.26);
+  const leftDrape = new THREE.Mesh(createPleatedCurtainGeo(0.64, 3.22, 5.5, 0.056, 48, 12), mats.drapeCurtainMat);
+  leftDrape.position.set(0.38, 1.61, 0.24);
   leftDrape.castShadow = true;
   leftDrape.receiveShadow = true;
   suite.add(leftDrape);
 
-  const rightDrapeGeo = createPleatedCurtainGeo(0.76, 3.08, 6.0, 0.062, 48, 12);
-  const rightDrape = new THREE.Mesh(rightDrapeGeo, mats.drapeCurtainMat);
-  rightDrape.position.set(3.68, 1.54, 0.26);
+  const rightDrape = new THREE.Mesh(createPleatedCurtainGeo(0.62, 3.22, 5.5, 0.054, 48, 12), mats.drapeCurtainMat);
+  rightDrape.position.set(3.64, 1.61, 0.24);
   rightDrape.castShadow = true;
   rightDrape.receiveShadow = true;
   suite.add(rightDrape);
@@ -298,27 +296,10 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 1.26, CEIL_H, 0.03, mats.bathWallMat, 5.33, CEIL_H * 0.5, 3.34);
   addBox(suite, 1.54, CEIL_H, 0.03, mats.bathWallMat, 7.61, CEIL_H * 0.5, 3.34);
 
-  // Dark Walnut Skirting Baseboards along Bedroom Walls
+  // Dark Walnut Skirting Baseboards along Bedroom Walls (N8AO handles true smooth corner occlusion!)
   addBox(suite, 0.025, 0.1, 6.1, mats.darkWalnutMat, 0.012, 0.05, 3.05, false);
   addBox(suite, 3.22, 0.1, 0.025, mats.darkWalnutMat, 2.9, 0.05, 6.088, false);
   addBox(suite, 0.03, 0.1, 4.5, mats.darkWalnutMat, 4.46, 0.05, 2.26, false);
-
-  // Full Architectural Global-Illumination Contact AO Strips (Floor-Wall & Ceiling-Wall corners)
-  function addAO(w, x, y, z, rotY, flipV = false) {
-    const ao = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.36), mats.aoStripMat);
-    ao.position.set(x, y, z);
-    ao.rotation.y = rotY;
-    if (flipV) ao.rotation.z = Math.PI;
-    suite.add(ao);
-  }
-  // Floor-wall AO
-  addAO(5.9, 0.028, 0.18, 3.05, Math.PI / 2);
-  addAO(4.45, 4.415, 0.18, 2.26, -Math.PI / 2);
-  addAO(4.4, 2.25, 0.18, 6.065, Math.PI);
-  addAO(3.6, 6.54, 0.18, 0.04, 0);
-  // Subtle ceiling-wall shadow depth AO
-  addAO(4.45, 4.415, CEIL_H - 0.18, 2.26, -Math.PI / 2, true);
-  addAO(5.8, 0.028, CEIL_H - 0.18, 3.05, Math.PI / 2, true);
 
   // =========================================================================
   // 1. HERO EAST FEATURE WALL — "A · ONYX WAVE" (Real Backlit Photo Onyx + 3D Fluted Walnut + Carved Columns)
@@ -328,27 +309,22 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   addBox(suite, 0.04, onyxH, onyxCenterW, mats.darkWalnutMat, 4.48, 1.66, Z_CENTER, false);
 
-  // Sculpted 3D-contoured Backlit Onyx Wave Front Slab
+  // Sculpted 3D-contoured Backlit Onyx Wave Front Slab (cleanly recessed, zero z-fighting edge bars!)
   const onyxFront = new THREE.Mesh(createOnyxWavePlaneGeo(onyxCenterW, onyxH), mats.onyxWaveMat);
   onyxFront.rotation.y = -Math.PI / 2;
   onyxFront.position.set(4.442, 1.66, Z_CENTER);
   onyxFront.receiveShadow = true;
   suite.add(onyxFront);
 
-  // Concealed warm amber backlight edge-glow strips tucked behind vertical brass channels
-  addBox(suite, 0.025, 3.06, 0.032, mats.onyxEdgeGlowMat, 4.455, 1.66, 0.905, false);
-  addBox(suite, 0.025, 3.06, 0.032, mats.onyxEdgeGlowMat, 4.455, 1.66, 3.615, false);
-  addBox(suite, 0.025, 0.03, onyxCenterW, mats.onyxEdgeGlowMat, 4.455, 3.2, Z_CENTER, false);
+  // Crisp brushed antique-brass framing channels separating Onyx from Fluted Walnut
+  addBox(suite, 0.055, 3.14, 0.02, mats.brushedBrassMat, 4.442, 1.67, 0.885);
+  addBox(suite, 0.055, 3.14, 0.02, mats.brushedBrassMat, 4.442, 1.67, 3.635);
+  addBox(suite, 0.055, 0.02, onyxCenterW + 0.04, mats.brushedBrassMat, 4.442, 3.23, Z_CENTER, false);
 
-  // Slim brushed antique-brass vertical divider channels separating Onyx from Fluted Walnut
-  addBox(suite, 0.045, 3.14, 0.022, mats.brushedBrassMat, 4.445, 1.67, 0.885);
-  addBox(suite, 0.045, 3.14, 0.022, mats.brushedBrassMat, 4.445, 1.67, 3.635);
-  addBox(suite, 0.045, 0.022, onyxCenterW + 0.04, mats.brushedBrassMat, 4.445, 3.23, Z_CENTER, false);
-
-  // Physical RectAreaLight across the Onyx Wave wall casting genuine warm amber bounce light & floor reflections!
-  addAreaLight('onyx', 0xffaa44, 2.8, 2.66, 2.95, 4.38, 1.66, Z_CENTER, new THREE.Vector3(1.5, 1.4, Z_CENTER));
-  addCircuitLight('onyx', 0xffaa42, 1.65, 5.2, 1.85, 3.98, 1.95, 1.65);
-  addCircuitLight('onyx', 0xffb44d, 1.65, 5.2, 1.85, 3.98, 1.45, 2.85);
+  // Calibrated RectAreaLight across the Onyx Wave wall casting warm amber bounce without blowing out opposite wall!
+  addAreaLight('onyx', 0xffaa42, 1.15, 2.66, 2.95, 4.38, 1.66, Z_CENTER, new THREE.Vector3(1.5, 1.4, Z_CENTER));
+  addCircuitLight('onyx', 0xffa638, 0.95, 4.5, 2.0, 3.98, 1.95, 1.65);
+  addCircuitLight('onyx', 0xffb042, 0.95, 4.5, 2.0, 3.98, 1.45, 2.85);
 
   // Flanking Dark Walnut Wings (Left: Z 0.02..0.875, Right: Z 3.645..4.50)
   addBox(suite, 0.04, 3.14, 0.86, mats.darkWalnutMat, 4.475, 1.67, 0.445);
@@ -436,7 +412,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     wallWash.position.set(4.425 - x, 1.74, 0);
     g.add(wallWash);
 
-    addCircuitLight('pendants', 0xffc87a, 2.2, 4.6, 1.8, x - 0.06, 1.72, z);
+    addCircuitLight('pendants', 0xffaa3e, 2.25, 3.6, 2.0, x - 0.04, 1.72, z);
     suite.add(g);
   }
 
@@ -453,80 +429,95 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(ceilingGroup, 0.022, 0.015, 5.6, mats.warmCoveGlow, 0.19, CEIL_H - 0.06, 3.1, false);
 
   const chandelierGroup = new THREE.Group();
-  const CH_X = 2.46;
+  const CH_X = 2.66;
   const CH_Z = Z_CENTER;
-  const CH_SX = 0.94;
-  const CH_SZ = 1.06;
+  const CH_SX = 0.88;
+  const CH_SZ = 1.04;
   chandelierGroup.position.set(CH_X, CEIL_H, CH_Z);
 
-  // Sculpted Brushed Antique-Gold Circular/Oval Drum Canopy (LatheGeometry with crisp double bevel!)
+  // Bold Sculpted Antique Bronze-Gold Circular/Oval Drum Canopy (matches reference thick curved gold collar!)
   const rimPts = [
-    new THREE.Vector2(1.22, -0.008),
-    new THREE.Vector2(1.375, -0.008),
-    new THREE.Vector2(1.395, -0.028),
-    new THREE.Vector2(1.395, -0.118),
-    new THREE.Vector2(1.365, -0.152),
-    new THREE.Vector2(1.265, -0.152),
-    new THREE.Vector2(1.235, -0.125),
-    new THREE.Vector2(1.235, -0.04),
-    new THREE.Vector2(1.22, -0.008),
+    new THREE.Vector2(1.22, -0.006),
+    new THREE.Vector2(1.42, -0.006),
+    new THREE.Vector2(1.455, -0.032),
+    new THREE.Vector2(1.462, -0.095),
+    new THREE.Vector2(1.445, -0.155),
+    new THREE.Vector2(1.405, -0.178),
+    new THREE.Vector2(1.27, -0.178),
+    new THREE.Vector2(1.24, -0.145),
+    new THREE.Vector2(1.24, -0.045),
+    new THREE.Vector2(1.22, -0.006),
   ];
-  const brassDrum = new THREE.Mesh(new THREE.LatheGeometry(rimPts, 84), mats.brushedBrassMat);
+  const brassDrum = new THREE.Mesh(new THREE.LatheGeometry(rimPts, 96), mats.chandelierBrassMat);
   brassDrum.scale.set(CH_SX, 1, CH_SZ);
   chandelierGroup.add(brassDrum);
 
-  const innerLip = new THREE.Mesh(new THREE.TorusGeometry(1.26, 0.013, 12, 84), mats.brightGoldBrassMat);
+  const innerLip = new THREE.Mesh(new THREE.TorusGeometry(1.275, 0.015, 12, 96), mats.brightGoldBrassMat);
   innerLip.rotation.x = Math.PI / 2;
   innerLip.scale.set(CH_SX, CH_SZ, 1);
-  innerLip.position.y = -0.142;
+  innerLip.position.y = -0.168;
   chandelierGroup.add(innerLip);
 
-  const diffuserDisc = new THREE.Mesh(new THREE.CircleGeometry(1.235, 72), mats.chandelierDiffuserMat);
-  diffuserDisc.rotation.x = Math.PI / 2;
-  diffuserDisc.scale.set(CH_SX, CH_SZ, 1);
-  diffuserDisc.position.y = -0.032;
-  chandelierGroup.add(diffuserDisc);
+  // Warm dark-bronze inner ceiling cavity + glowing golden ring so crystals sparkle with rich contrast!
+  const cavityDisc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 72), mats.chandelierInnerCavityMat);
+  cavityDisc.rotation.x = Math.PI / 2;
+  cavityDisc.scale.set(CH_SX, CH_SZ, 1);
+  cavityDisc.position.y = -0.035;
+  chandelierGroup.add(cavityDisc);
 
-  // 1,150 Faceted Crystal Glass Prisms in 7 Ultra-Dense Undulating Wave Curtains (InstancedMesh!)
+  const diffuserRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 1.18, 72), mats.chandelierDiffuserMat);
+  diffuserRing.rotation.x = Math.PI / 2;
+  diffuserRing.scale.set(CH_SX, CH_SZ, 1);
+  diffuserRing.position.y = -0.044;
+  chandelierGroup.add(diffuserRing);
+
+  // 1,280 Multi-Tinted Champagne/Honey/Diamond Faceted Crystal Prisms in 7 Sweeping Wave Curtains!
   const ringSpecs = [
-    { r: 1.22, count: 248, phase: 0.2 },
-    { r: 1.07, count: 218, phase: 0.45 },
-    { r: 0.91, count: 186, phase: 0.78 },
-    { r: 0.75, count: 158, phase: 1.15 },
-    { r: 0.59, count: 132, phase: 1.52 },
-    { r: 0.43, count: 112, phase: 1.92 },
-    { r: 0.25, count: 96, phase: 2.35 },
+    { r: 1.24, count: 272, phase: 0.2 },
+    { r: 1.09, count: 238, phase: 0.45 },
+    { r: 0.93, count: 206, phase: 0.78 },
+    { r: 0.77, count: 176, phase: 1.15 },
+    { r: 0.61, count: 148, phase: 1.52 },
+    { r: 0.44, count: 128, phase: 1.92 },
+    { r: 0.26, count: 112, phase: 2.35 },
   ];
   const totalRods = ringSpecs.reduce((acc, s) => acc + s.count, 0);
 
-  const rodGeo = new THREE.CylinderGeometry(0.0078, 0.0062, 1.0, 6);
+  const rodGeo = new THREE.CylinderGeometry(0.0074, 0.0058, 1.0, 6);
   const rodInst = new THREE.InstancedMesh(rodGeo, mats.crystalRodMat, totalRods);
 
-  const tipGeo = new THREE.OctahedronGeometry(0.0108, 0);
+  const tipGeo = new THREE.OctahedronGeometry(0.0105, 0);
   const tipInst = new THREE.InstancedMesh(tipGeo, mats.crystalTipMat, totalRods);
+
+  const rodColor = new THREE.Color();
+  const palette = [0xfff6e8, 0xffe2b4, 0xffd28c, 0xfffaf2, 0xf2c682];
 
   let idx = 0;
   for (const spec of ringSpecs) {
-    const rNorm = spec.r / 1.22;
+    const rNorm = spec.r / 1.24;
     for (let i = 0; i < spec.count; i++) {
       const a = (i / spec.count) * Math.PI * 2 + spec.phase * 0.14;
-      // Flowing sculptural wave silhouette matching the reference chandelier's sweeping curtains!
-      const wavePrimary = Math.sin(a * 3.0 + 0.35 + rNorm * 0.72) * 0.125;
-      const waveSecondary = Math.cos(a * 5.0 - rNorm * 2.6) * 0.052;
-      const waveRibbon = Math.sin(a * 2.0 + rNorm * 4.2) * 0.035;
-      const centerSag = (1.0 - rNorm * rNorm) * 0.115;
-      const microVar = Math.sin(i * 1.91 + spec.r * 13.0) * 0.015;
-      const dropLen = THREE.MathUtils.clamp(0.35 + wavePrimary + waveSecondary + waveRibbon + centerSag + microVar, 0.2, 0.58);
+      // High-contrast sculptural multi-lobe wave curtain silhouette matching reference chandelier!
+      const wavePrimary = Math.sin(a * 3.0 + 0.35 + rNorm * 0.85) * 0.145;
+      const waveSecondary = Math.cos(a * 5.0 - rNorm * 2.8) * 0.058;
+      const waveRibbon = Math.sin(a * 2.0 + rNorm * 4.4) * 0.042;
+      const centerSag = (1.0 - rNorm * rNorm) * 0.12;
+      const microVar = Math.sin(i * 2.17 + spec.r * 13.0) * 0.018;
+      const dropLen = THREE.MathUtils.clamp(0.36 + wavePrimary + waveSecondary + waveRibbon + centerSag + microVar, 0.2, 0.62);
 
       const px = Math.cos(a) * spec.r * CH_SX;
       const pz = Math.sin(a) * spec.r * CH_SZ;
-      const topY = -0.038;
+      const topY = -0.048;
 
       dummy.position.set(px, topY - dropLen * 0.5, pz);
       dummy.rotation.set(0, a, 0);
       dummy.scale.set(1, dropLen, 1);
       dummy.updateMatrix();
       rodInst.setMatrixAt(idx, dummy.matrix);
+
+      // Individual crystal tint variation so rods shimmer like real cut crystal instead of uniform white!
+      rodColor.setHex(palette[(i * 7 + Math.round(spec.r * 31)) % palette.length]);
+      rodInst.setColorAt(idx, rodColor);
 
       dummy.position.set(px, topY - dropLen - 0.005, pz);
       dummy.rotation.set(0.35, a, 0.2);
@@ -537,18 +528,19 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     }
   }
   rodInst.instanceMatrix.needsUpdate = true;
+  if (rodInst.instanceColor) rodInst.instanceColor.needsUpdate = true;
   tipInst.instanceMatrix.needsUpdate = true;
   chandelierGroup.add(rodInst, tipInst);
 
-  // 164 HDR Warm Internal Crystal Fairy-Light Bulbs creating natural UnrealBloom sparkle!
+  // 164 Crisp Golden Internal Pinpoint Fairy-Light Bulbs peeking between crystal tiers!
   const bulbCoords = [];
   for (const [br, bc] of [[1.12, 60], [0.84, 48], [0.56, 36], [0.28, 20]]) {
     for (let i = 0; i < bc; i++) {
       const a = (i / bc) * Math.PI * 2 + br;
-      bulbCoords.push([Math.cos(a) * br * CH_SX, -0.14 - (i % 4) * 0.038, Math.sin(a) * br * CH_SZ]);
+      bulbCoords.push([Math.cos(a) * br * CH_SX, -0.16 - (i % 4) * 0.042, Math.sin(a) * br * CH_SZ]);
     }
   }
-  const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0145, 8, 8), mats.chandelierBulbMat, bulbCoords.length);
+  const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0125, 8, 8), mats.chandelierBulbMat, bulbCoords.length);
   bulbCoords.forEach(([bx, by, bz], bi) => {
     dummy.position.set(bx, by, bz);
     dummy.rotation.set(0, 0, 0);
@@ -559,19 +551,13 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   bulbInst.instanceMatrix.needsUpdate = true;
   chandelierGroup.add(bulbInst);
 
-  // Soft warm volumetric golden aura inside the upper crystal canopy
-  const chAura = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.9), mats.pendantHaloMat);
-  chAura.rotation.x = Math.PI / 2;
-  chAura.position.y = -0.18;
-  chandelierGroup.add(chAura);
-
   ceilingGroup.add(chandelierGroup);
 
-  // Overhead Physical RectAreaLight + Balanced Warm Chandelier Pool Lights
-  addAreaLight('chandelier', 0xffdfa2, 2.4, 2.25, 2.45, CH_X, 2.84, CH_Z, new THREE.Vector3(CH_X, 0.0, CH_Z), ceilingGroup);
-  addCircuitLight('chandelier', 0xffdfa6, 2.8, 10.5, 1.6, CH_X, 2.6, CH_Z, ceilingGroup);
-  addCircuitLight('chandelier', 0xffe8c0, 1.15, 7.2, 1.65, CH_X + 0.68, 2.7, CH_Z, ceilingGroup);
-  addCircuitLight('chandelier', 0xffe8c0, 1.15, 7.2, 1.65, CH_X - 0.68, 2.7, CH_Z, ceilingGroup);
+  // Calibrated Overhead Physical RectAreaLight + Warm Chandelier Pool Lights (inverse-square falloff!)
+  addAreaLight('chandelier', 0xffd796, 1.15, 2.25, 2.45, CH_X, 2.82, CH_Z, new THREE.Vector3(CH_X, 0.0, CH_Z), ceilingGroup);
+  addCircuitLight('chandelier', 0xffd696, 1.75, 9.5, 2.0, CH_X, 2.55, CH_Z, ceilingGroup);
+  addCircuitLight('chandelier', 0xffe2b2, 0.65, 6.5, 2.0, CH_X + 0.68, 2.68, CH_Z, ceilingGroup);
+  addCircuitLight('chandelier', 0xffe2b2, 0.65, 6.5, 2.0, CH_X - 0.68, 2.68, CH_Z, ceilingGroup);
 
   // =========================================================================
   // 4. RECESSED ARCHITECTURAL PIN-SPOT CEILING DOWNLIGHTS (Brushed Brass Trim + Dark Baffle)
@@ -596,11 +582,53 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     [0.85, 5.25], [2.25, 5.25], [3.65, 5.25],
   ];
   bedroomDownlights.forEach(([dx, dz]) => addDownlight(dx, dz));
-  addCircuitLight('coves', 0xffecd0, 1.5, 7.2, 1.6, 2.25, 2.95, 5.15, ceilingGroup);
+  addCircuitLight('coves', 0xffecd0, 0.85, 6.2, 2.0, 2.25, 2.95, 5.15, ceilingGroup);
 
   // =========================================================================
   // 5. OPPOSITE (WEST) WALL — 3 LIVE ARCHITECTURAL DESIGN VARIATIONS (No Furniture!)
   // =========================================================================
+  // Centre the dresser between the west sconces. The back clears all three wall finishes.
+  const furniture = createFurnitureMaterials();
+  const dresser = buildWaveDresserWithMirror(furniture);
+  dresser.rotation.y = Math.PI / 2;
+  dresser.position.set(.37, 0, Z_CENTER);
+  const plant = pottedPlant(furniture);
+  dresser.add(plant);
+  suite.add(dresser);
+
+  // The front pane reflects the actual bedroom and its current lighting.
+  const frame = dresser.getObjectByName('mirror');
+  const glass = frame.children.find(m => m.material === furniture.mirrorGlass && m.position.z > -.208);
+  const reflection = new Reflector(glass.geometry, {
+    color: 0x888684, textureWidth: 1024, textureHeight: 768, multisample: 0, clipBias: .001
+  });
+  reflection.position.copy(glass.position);
+  reflection.scale.copy(glass.scale);
+  frame.remove(glass);
+  frame.add(reflection);
+
+  // A soft contact shadow below the recessed plinth.
+  const shade = document.createElement('canvas');
+  shade.width = 512; shade.height = 192;
+  const ctx = shade.getContext('2d');
+  ctx.filter = 'blur(17px)';
+  ctx.fillStyle = 'rgba(0,0,0,.62)';
+  ctx.fillRect(62,40,388,112);
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.04,.86),
+    new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false}));
+  contact.rotation.x = -Math.PI/2;
+  contact.position.y = .003;
+  dresser.add(contact);
+  const potShade = contact.clone();
+  potShade.scale.set(.11,.22,1);
+  potShade.position.set(0,.001,0);
+  plant.add(potShade);
+  const wallShade = contact.clone();
+  wallShade.rotation.x=0;
+  wallShade.scale.set(1.08,1.04,1);
+  wallShade.position.set(0,.35,-.30);
+  dresser.add(wallShade);
+
   const westStyles = {};
 
   const westWalnut = new THREE.Group();
@@ -677,7 +705,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   suite.add(westBoiserie);
   westStyles.boiserie = westBoiserie;
 
-  addCircuitLight('coves', 0xffdfb0, 1.1, 4.6, 1.8, 0.48, 1.72, Z_CENTER);
+  addCircuitLight('coves', 0xffdfb0, 0.18, 4.6, 1.8, 0.48, 1.72, Z_CENTER);
 
   // =========================================================================
   // 6. WALK-IN DRESSING ROOM ("DRESS" 12'-1" x 8'-3": X 4.70..8.38, Z 3.56..6.10)
@@ -803,18 +831,20 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // 8. CAMERA VIEWS (Default opens straight into the iconic "Onyx Wave" Hero Photo Angle!)
   // =========================================================================
   const views = [
-    { id: 'onyx_wall', name: 'Onyx Wave Wall', mode: 'walk', pos: [0.46, 1.48, Z_CENTER], target: [4.45, 1.64, Z_CENTER], showCeiling: true },
-    { id: 'chandelier', name: 'Chandelier & Glow', mode: 'walk', pos: [0.68, 1.25, 3.92], target: [2.85, 2.68, Z_CENTER], showCeiling: true },
-    { id: 'room_wide', name: 'Empty Room Shell', mode: 'walk', pos: [0.85, EYE_H, 5.45], target: [3.35, 1.45, 1.85], showCeiling: true },
+    { id: 'onyx_wall', name: 'Onyx Wave Wall', mode: 'walk', pos: [0.88, 1.32, Z_CENTER], target: [4.45, 1.92, Z_CENTER], showCeiling: true },
+    { id: 'chandelier', name: 'Chandelier & Glow', mode: 'walk', pos: [0.88, 1.24, 3.92], target: [2.85, 2.66, Z_CENTER], showCeiling: true },
+    { id: 'room_wide', name: 'Bedroom Overview', mode: 'walk', pos: [0.85, EYE_H, 5.45], target: [3.35, 1.45, 1.85], showCeiling: true },
     { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [2.65, EYE_H, 3.45], target: [1.85, 1.58, 0.05], showCeiling: true },
-    { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.85, EYE_H, 2.85], target: [0.08, 1.52, Z_CENTER], showCeiling: true },
+    { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.45, 1.38, 3.61], target: [0.29, 1.18, Z_CENTER], showCeiling: true },
     { id: 'dress', name: 'Walk-In Dress', mode: 'walk', pos: [4.35, EYE_H, 5.12], target: [7.2, 1.38, 4.65], showCeiling: true },
     { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.32, EYE_H, 2.75], target: [5.76, 0.96, 0.72], showCeiling: true },
     { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [4.2, 9.8, 11.4], target: [4.2, 0.6, 3.05], showCeiling: false },
+    { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.43, 1.24, 3.20], target: [.36, .85, Z_CENTER], showCeiling: true },
   ];
 
-  // Exact CAD Wall & Fixed Architectural Collision AABBs (Bedroom floor is completely open!)
+  // Exact CAD Wall & Fixed Architectural Collision AABBs
   const obstacles = [
+    { minX: -.2, maxX: .86, minZ: Z_CENTER-1.06, maxZ: Z_CENTER+1.06 },
     { minX: 4.32, maxX: 4.88, minZ: -0.2, maxZ: 4.55 },
     { minX: 4.6, maxX: 5.95, minZ: 3.22, maxZ: 3.7 },
     { minX: 6.85, maxX: 8.5, minZ: 3.22, maxZ: 3.7 },
@@ -846,32 +876,32 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   const lightingMoods = {
     day: {
-      sunInt: 1.95, sunColor: 0xffeed0,
-      winInt: 3.4, winColor: 0xfff6e6, daylight: 1.0,
-      hemiInt: 0.72, hemiColor: 0xfff7ea,
-      ambInt: 0.16, bg: 0xebe4da,
-      interiorBoost: 1.0, emissiveBoost: 1.0, bloom: 0.34,
+      sunInt: 1.5, sunColor: 0xffe9c6,
+      winInt: 1.65, winColor: 0xfff5e4, daylight: 1.0,
+      hemiInt: 0.34, hemiColor: 0xfff4e2,
+      ambInt: 0.06, bg: 0xebe4da,
+      interiorBoost: 1.0, emissiveBoost: 1.0, bloom: 0.28,
     },
     golden: {
-      sunInt: 1.45, sunColor: 0xffb362,
-      winInt: 2.5, winColor: 0xffd29c, daylight: 0.72,
-      hemiInt: 0.54, hemiColor: 0xffdab0,
-      ambInt: 0.12, bg: 0xd9c2a5,
-      interiorBoost: 1.25, emissiveBoost: 1.12, bloom: 0.42,
+      sunInt: 1.15, sunColor: 0xffb05c,
+      winInt: 1.25, winColor: 0xffd096, daylight: 0.72,
+      hemiInt: 0.36, hemiColor: 0xffd8ac,
+      ambInt: 0.06, bg: 0xd9c2a5,
+      interiorBoost: 1.25, emissiveBoost: 1.12, bloom: 0.3,
     },
     evening: {
-      sunInt: 0.22, sunColor: 0xff9854,
-      winInt: 0.45, winColor: 0x7a92ba, daylight: 0.2,
-      hemiInt: 0.34, hemiColor: 0x8d9bb8,
-      ambInt: 0.08, bg: 0x161412,
-      interiorBoost: 1.45, emissiveBoost: 1.24, bloom: 0.48,
+      sunInt: 0.18, sunColor: 0xff9854,
+      winInt: 0.32, winColor: 0x7a92ba, daylight: 0.2,
+      hemiInt: 0.24, hemiColor: 0x8d9bb8,
+      ambInt: 0.05, bg: 0x161412,
+      interiorBoost: 1.45, emissiveBoost: 1.24, bloom: 0.36,
     },
     night: {
-      sunInt: 0.03, sunColor: 0x445880,
-      winInt: 0.12, winColor: 0x3b4d70, daylight: 0.04,
-      hemiInt: 0.16, hemiColor: 0x455372,
-      ambInt: 0.05, bg: 0x0b0908,
-      interiorBoost: 1.62, emissiveBoost: 1.36, bloom: 0.54,
+      sunInt: 0.02, sunColor: 0x445880,
+      winInt: 0.08, winColor: 0x3b4d70, daylight: 0.04,
+      hemiInt: 0.12, hemiColor: 0x455372,
+      ambInt: 0.03, bg: 0x0b0908,
+      interiorBoost: 1.65, emissiveBoost: 1.38, bloom: 0.42,
     },
   };
 
@@ -940,5 +970,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     setLightingMode,
     setCircuit,
     setWestWallStyle,
+    plant,
   };
 }

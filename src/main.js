@@ -4,67 +4,20 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { N8AOPass } from 'n8ao';
+import villaEnvHdrUrl from './textures/villa-env.hdr';
 import { createSuiteMaterials } from './materials.js';
 import { buildMasterSuite, EYE_H } from './suiteScene.js';
 
-// Custom Warm Villa 512 Interior HDR IBL Environment (replaces sterile grey RoomEnvironment!)
-function createVillaEnvironment(renderer) {
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x2a2118);
-
-  // Warm cream plaster ceiling & walls bounce enclosure
-  const roomBox = new THREE.Mesh(
-    new THREE.BoxGeometry(14, 9, 14),
-    new THREE.MeshBasicMaterial({ color: 0x5c4b3a, side: THREE.BackSide })
-  );
-  envScene.add(roomBox);
-
-  // Bright warm ceiling bounce panel
-  const ceilBounce = new THREE.Mesh(
-    new THREE.PlaneGeometry(11, 11),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.12, 0.96) })
-  );
-  ceilBounce.rotation.x = Math.PI / 2;
-  ceilBounce.position.set(0, 4.3, 0);
-  envScene.add(ceilBounce);
-
-  // Golden overhead chandelier HDR light disc (gives rich golden reflections on brass & crystal!)
-  const chDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(2.6, 32),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.2, 1.85) })
-  );
-  chDisc.rotation.x = Math.PI / 2;
-  chDisc.position.set(0.5, 4.15, 0);
-  envScene.add(chDisc);
-
-  // Bright sunlit North window HDR softbox (-Z direction)
-  const winBox = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.5, 4.2),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(5.5, 5.1, 4.3) })
-  );
-  winBox.position.set(0, 0.5, -6.8);
-  envScene.add(winBox);
-
-  // Glowing golden-amber Onyx Wave HDR wall bounce (+X direction)
-  const onyxBox = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.2, 4.4),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.1, 0.92) })
-  );
-  onyxBox.rotation.y = -Math.PI / 2;
-  onyxBox.position.set(6.8, 0.4, 0);
-  envScene.add(onyxBox);
-
-  // Warm oak floor bounce
-  const floorBounce = new THREE.Mesh(
-    new THREE.PlaneGeometry(13, 13),
-    new THREE.MeshBasicMaterial({ color: 0x3b2a1c })
-  );
-  floorBounce.rotation.x = -Math.PI / 2;
-  floorBounce.position.set(0, -4.3, 0);
-  envScene.add(floorBounce);
-
+// Load Real Camera-Captured Poly Haven CC0 Interior Sunlit Room HDRI (lebombo_1k.hdr)
+async function loadVillaEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(envScene, 0.045).texture;
+  pmrem.compileEquirectangularShader();
+  const hdrTex = await new RGBELoader().loadAsync(villaEnvHdrUrl);
+  hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+  const envTex = pmrem.fromEquirectangular(hdrTex).texture;
+  hdrTex.dispose();
   pmrem.dispose();
   return envTex;
 }
@@ -123,17 +76,18 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 0.86;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xebe4da);
-scene.environment = createVillaEnvironment(renderer);
-scene.environmentIntensity = 0.62;
+scene.environment = await loadVillaEnvironment(renderer);
+scene.environmentRotation.y = Math.PI * 0.65;
+scene.environmentIntensity = 0.48;
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 120);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.08, 120);
 
-// --- HDR HALF-FLOAT MSAA COMPOSER + UNREAL BLOOM + FILMIC GRADING ---
+// --- HDR HALF-FLOAT MSAA COMPOSER + N8AO GLOBAL OCCLUSION + CRISP UNREAL BLOOM + FILMIC GRADING ---
 const renderTarget = new THREE.WebGLRenderTarget(
   window.innerWidth * pixelRatio,
   window.innerHeight * pixelRatio,
@@ -144,16 +98,27 @@ composer.setPixelRatio(pixelRatio);
 composer.setSize(window.innerWidth, window.innerHeight);
 
 const renderPass = new RenderPass(scene, camera);
+const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
+n8aoPass.configuration.aoRadius = 0.7;
+n8aoPass.configuration.distanceFalloff = 1.15;
+n8aoPass.configuration.intensity = 2.6;
+n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
+n8aoPass.configuration.aoSamples = 16;
+n8aoPass.configuration.denoiseSamples = 8;
+n8aoPass.configuration.denoiseRadius = 8;
+n8aoPass.configuration.halfRes = false;
+
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.34, // strength (silky photographic light bloom)
-  0.66, // radius (soft wide architectural glow)
-  0.92  // threshold (only true HDR emitters bloom!)
+  0.24, // crisp jewel-like HDR bloom
+  0.54, // controlled glow radius
+  1.12  // strict HDR threshold: ONLY true light emitters bloom (zero haze on walls/curtains!)
 );
 const gradePass = new ShaderPass(ArchPhotoGradeShader);
 const outputPass = new OutputPass();
 
 composer.addPass(renderPass);
+composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
 composer.addPass(gradePass);
 composer.addPass(outputPass);
@@ -246,6 +211,9 @@ function goToView(viewId, duration = 1.1) {
   const startQuat = camera.quaternion.clone();
   const endPos = new THREE.Vector3(...v.pos);
   const endTarget = new THREE.Vector3(...v.target);
+  if(v.id==='dresser' && camera.aspect<1.1){
+    endPos.set(Math.min(4.05,.45+1.84/camera.aspect),1.28,2.63);
+  }
 
   const tmpCam = camera.clone();
   tmpCam.position.copy(endPos);
@@ -414,7 +382,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'f') toggleFullscreen();
   if (k === 'p') takeScreenshot();
   if (k === 'escape') closeHelp();
-  if (k >= '1' && k <= '8') {
+  if (k >= '1' && k <= '9') {
     const idx = parseInt(k, 10) - 1;
     if (world.views[idx]) {
       stopTour();
@@ -623,15 +591,20 @@ function updateMinimapMarker() {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const reframe = activeViewId==='dresser' && (camera.aspect<1.1)!==(w/h<1.1);
   camera.aspect = w / h;
+  if(reframe) goToView('dresser',0);
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  n8aoPass.setSize(w, h);
   bloomPass.setSize(w, h);
 });
 
-// Start in the finalized "Onyx Wave Wall" hero view!
-goToView('onyx_wall', 0);
+// Open on the installed dresser unless a view is requested.
+goToView('dresser', 0);
+document.getElementById('dresser-plant').onchange = e => {world.plant.visible = e.target.checked;};
+if(window.innerWidth < 720) viewToggleBtn.click();
 const hash = window.location.hash.replace(/^#/, '');
 const parts = new Set(hash.split('&').filter(Boolean));
 const vm = hash.match(/view=([a-z_]+)/i);
@@ -684,6 +657,7 @@ function animate(now = performance.now()) {
     walkGoal.elapsed += dt;
     const t = Math.min(1, walkGoal.elapsed / walkGoal.duration);
     camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
+    world.clampWalkPosition(camera.position);
     if (t >= 1) walkGoal = null;
   } else if (mode === 'walk') {
     const speed = 2.4 * dt;
