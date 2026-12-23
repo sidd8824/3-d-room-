@@ -32,7 +32,6 @@ export function furnishRoom(parent, materials) {
     opacity:.45, depthWrite:false, envMapIntensity:1.5,
   });
   const ensemble = FURNITURE_CATALOG.find(piece => piece.id === '23-bedside-ensemble').build(materials);
-  ensemble.getObjectByName('throw').position.y += .016;
   for (const part of ensemble.children) batch(part);
   ensemble.rotation.y = -Math.PI / 2;
   ensemble.position.set(3.15,.017,2.26);

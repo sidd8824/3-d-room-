@@ -579,27 +579,32 @@ export async function createSuiteMaterials(maxAniso = 8) {
     const ctx = plasterC.getContext('2d');
     const nctx = plasterN.getContext('2d');
     const r = mulberry32(314);
-    ctx.fillStyle = '#ddd0be';
-    ctx.fillRect(0, 0, 512, 512);
-    nctx.fillStyle = 'rgb(128,128,255)';
-    nctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 130; i++) {
-      const gx = r() * 512;
-      const gy = r() * 512;
-      const rad = 40 + r() * 90;
-      const g = ctx.createRadialGradient(gx, gy, 4, gx, gy, rad);
-      g.addColorStop(0, r() > 0.5 ? 'rgba(248,240,228,0.07)' : 'rgba(176,156,132,0.055)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 512, 512);
+    // Accumulate the plaster variation before quantizing to avoid a repeating
+    // dither grid from stacking low-opacity canvas gradients.
+    const pigment = ctx.createImageData(512,512);
+    const grain = nctx.createImageData(512,512);
+    const wash = new Float32Array(512*512);
+    for (let i=0; i<92; i++) {
+      const cx=r()*512, cy=r()*512, radius=40+r()*85, value=(r()-.5)*3;
+      for(let y=Math.floor(cy-radius); y<cy+radius; y++) {
+        for(let x=Math.floor(cx-radius); x<cx+radius; x++) {
+          const falloff=Math.max(0,1-((x-cx)**2+(y-cy)**2)/(radius*radius));
+          wash[(y&511)*512+(x&511)] += value*falloff*falloff;
+        }
+      }
     }
-    for (let i = 0; i < 8000; i++) {
-      const px = r() * 512;
-      const py = r() * 512;
-      const v = 120 + Math.floor(r() * 16);
-      nctx.fillStyle = `rgb(${v},${128 + (128 - v)},252)`;
-      nctx.fillRect(px, py, 2, 2);
+    for(let i=0;i<wash.length;i++){
+      const j=i*4, tint=wash[i]+(r()-.5)*2;
+      pigment.data[j]=221+tint;
+      pigment.data[j+1]=208+tint;
+      pigment.data[j+2]=190+tint;
+      pigment.data[j+3]=255;
+      grain.data[j]=128+(r()-.5)*5;
+      grain.data[j+1]=128+(r()-.5)*5;
+      grain.data[j+2]=grain.data[j+3]=255;
     }
+    ctx.putImageData(pigment,0,0);
+    nctx.putImageData(grain,0,0);
   }
   const wallPlasterMat = new THREE.MeshStandardMaterial({
     map: finalizeTex(plasterC, 1, 1, true, maxAniso),

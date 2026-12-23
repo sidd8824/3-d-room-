@@ -110,13 +110,14 @@ composer.setSize(window.innerWidth, window.innerHeight);
 // Single unified render pipeline for BOTH moving and still frames -> ZERO colour/brightness/AO fluctuation!
 const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
 n8aoPass.configuration.gammaCorrection = false;
-n8aoPass.configuration.aoRadius = 0.42;
+// Short, well-filtered contact shadows keep broad walls free of screen-space noise.
+n8aoPass.configuration.aoRadius = 0.17;
 n8aoPass.configuration.distanceFalloff = 1.15;
-n8aoPass.configuration.intensity = 2.05;
+n8aoPass.configuration.intensity = 0.88;
 n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
-n8aoPass.configuration.aoSamples = 6;
-n8aoPass.configuration.denoiseSamples = 3;
-n8aoPass.configuration.denoiseRadius = 6;
+n8aoPass.configuration.aoSamples = 12;
+n8aoPass.configuration.denoiseSamples = 6;
+n8aoPass.configuration.denoiseRadius = 12;
 n8aoPass.configuration.halfRes = true;
 
 // Half-res HDR bloom (4x faster, identical wide glow)

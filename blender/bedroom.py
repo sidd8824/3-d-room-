@@ -316,7 +316,7 @@ for name,file,x,y,z,angle in [
     ('Vanity','05-sculptural-vanity',.347,4.914,.003,pi/2),
     ('Stool','06-curved-vanity-stool',.985,4.658,.005,pi/2)]:
     asset=root.parent/'Walnut-Suite/Models'/(file+'.glb')
-    if not asset.exists():
+    if name == 'Ensemble' or not asset.exists():
         with b.data.libraries.load(str(root/'blender/Villa-512.blend')) as (src,dst):
             dst.collections=[name]
         s.collection.children.link(dst.collections[0])
@@ -328,7 +328,6 @@ for name,file,x,y,z,angle in [
     anchor.location=vec(x,y,z);anchor.rotation_euler.z=angle
     for ob in list(b.context.selected_objects):
         if ob.parent is None:ob.parent=anchor
-        if ob.name=='throw':ob.location.z+=.016
         for c in list(ob.users_collection):c.objects.unlink(ob)
         coll(name).objects.link(ob)
 for m in b.data.materials:

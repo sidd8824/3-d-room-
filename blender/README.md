@@ -4,7 +4,7 @@ Open `blender/Villa-512.blend` from the project root in Blender 4.5 or newer. It
 
 ## Regenerate from the scripts
 
-Run from the repository root using Python 3.11 with bpy 4.5.3 and NumPy. The generator writes to the sibling Onyx-Blender directory. Save manual edits separately first. Furniture comes from the Walnut-Suite/Models exports when available or the packed scene in this directory. Rendering and baking prefer the generated scene if present. The rug bitmap is included and can optionally be regenerated with Pillow and textiles.py.
+Run from the repository root using Python 3.11 with bpy 4.5.3 and NumPy. The generator writes to the sibling Onyx-Blender directory. Save manual edits separately first. The bed set comes from the packed scene to preserve the finished bedding. Other furniture uses Walnut-Suite/Models exports when available and the packed scene otherwise. Rendering and baking prefer the generated scene if present. The rug bitmap is included and can optionally be regenerated with Pillow and textiles.py.
 
 ```sh
 python blender/bedroom.py --save --web

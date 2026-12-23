@@ -1,3 +1,4 @@
+import { addDuvet, addRunner } from './bedding.js';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -10,14 +11,19 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   group.position.set(x,y,z);
   group.rotation.set(-lean,0,tilt);
   const edge=[];
+  const phase=x*17+z*11;
+  group.rotation.y=.054*Math.sin(phase);
   for(const side of [-1,1]){
     const geo=new THREE.PlaneGeometry(2,2,tour?32:64,tour?22:44);
     const p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
       const u=p.getX(i),v=p.getY(i),a=1-u*u,b=1-v*v;
-      const fill=Math.pow(Math.max(0,a*b),.44);
-      const crease=.009*Math.sin(23*v+3*u)*Math.exp(-a*6)+.008*Math.cos(32*u+5*v)*Math.exp(-b*9);
-      p.setXYZ(i,u*w*.5*(1-.065*b),v*h*.5*(1-.10*a)+.006*Math.cos(7*u),side*(d*fill*.5+crease*fill*4)+.009*Math.sin(6*u+v));
+      const fill=Math.pow(Math.max(0,a*b),.37);
+      const tuck=.009*Math.sin(16*v+phase+3*u)*Math.exp(-a*4)
+        +.006*Math.cos(22*u+phase+6*v)*Math.exp(-b*5);
+      const pinch=.017*Math.exp(-((u+.12*Math.sin(phase))**2)*19)*Math.max(0,v);
+      p.setXYZ(i,u*w*.5*(1-.045*b),v*h*.5*(1-.079*a)+.006*Math.cos(6*u+phase)-pinch,
+        side*fill*(d*.53+tuck*2.4)+.009*Math.sin(6*u+v+phase));
     }
     if(side<0) {
       const idx=geo.index.array;
@@ -191,37 +197,22 @@ export function buildWaveKingBed(mats) {
   addGoldRibbon(g,[[-1.007,.06,1.062],[-.97,.215,1.10],[-.82,.295,1.09],[0,.321,1.068],[.82,.295,1.09],[.97,.215,1.1],[1.007,.06,1.062]],.009,mats.brushedGold);
 
   section(g, 'mattress');
-  // 3. Plush Mattress, Layered Linen Duvet & Ribbed Draped Throw Blanket
-  const mattress = new THREE.Mesh(makeRoundedSlabGeo(1.94, 0.3, 2.02, 0.14), mats.beddingLinen);
-  mattress.position.set(0, 0.52, -0.02);
+  const mattress = new THREE.Mesh(makeRoundedSlabGeo(1.94,.275,2.02,.088),mats.beddingLinen);
+  mattress.position.set(0,.505,-.02);
   g.add(mattress);
+  addDuvet(g,mats);
 
   section(g, 'throw');
-  // Folded ribbed taupe throw blanket cascading gracefully over the left-front side (exact reference detail!)
-  const path = new THREE.CatmullRomCurve3([
-    [-1.161,.102],[-1.07,.43],[-.989,.621],[-.85,.674],[.05,.68],[.86,.677],[.979,.599]
-  ].map(([x,y])=>new THREE.Vector3(x,y,0)));
-  const blanket = new THREE.PlaneGeometry(1,1,tour?66:120,tour?32:60);
-  const pos = blanket.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    const u=pos.getX(i)+.5, v=pos.getY(i);
-    const p=path.getPointAt(u), n=path.getTangentAt(u);
-    const fold=.008*Math.sin(v*19+u*2)+.003*Math.cos(v*48)+.009*Math.exp(-((v+.39)**2)*1300);
-    pos.setXYZ(i,p.x-n.y*fold,p.y+n.x*fold,.18+v*.68+.021*Math.sin(u*7)+.017*Math.sin(v*14)*Math.pow(1-u,5));
-  }
-  blanket.computeVertexNormals();
-  const textile=mats.ribbedThrow.clone();
-  textile.side=THREE.DoubleSide;
-  g.add(new THREE.Mesh(blanket,textile));
+  addRunner(g,mats);
 
   section(g, 'pillows');
   // Layered Sculpted Pillows (2 King back + 2 Medium cream + 1 Center lumbar + 2 small flankers)
   for(const side of [-1,1]){
-    pillow(g,mats.beddingLinen,.89,.49,.235,.438*side,.865,-.726,.255,side*.042);
-    pillow(g,mats.creamLeather,.708,.345,.194,.383*side,.803,-.524,.19,side*.06);
-    pillow(g,mats.beddingLinen,.407,.234,.18,.315*side,.765,-.369,.154,side*.04);
+    pillow(g,mats.beddingLinen,.89,.49,.235,.438*side,.88,-.726,.255,side*.042);
+    pillow(g,mats.creamLeather,.708,.345,.194,.383*side,.824,-.524,.19,side*.06);
+    pillow(g,mats.beddingLinen,.407,.234,.18,.315*side,.795,-.369,.154,side*.04);
   }
-  pillow(g,mats.ribbedThrow,.49,.20,.16,0,.76,-.27,.12,-.018);
+  pillow(g,mats.ribbedThrow,.49,.20,.16,0,.803,-.27,.12,-.018);
 
   return enableShadows(g);
 }
