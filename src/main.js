@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -72,8 +71,8 @@ const renderer = new THREE.WebGLRenderer({
   antialias: false,
   powerPreference: 'high-performance',
 });
-// Limit memory for the full-quality still frame.
-const pixelRatio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2600000 / (innerWidth * innerHeight)));
+// Cap pixel budget (~1.95M px with SMAA) so ONE unified HDR+AO+Bloom pipeline runs smoothly with ZERO colour fluctuation!
+const pixelRatio = Math.min(window.devicePixelRatio, 1.35, Math.sqrt(1950000 / (innerWidth * innerHeight)));
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -108,7 +107,7 @@ const composer = new EffectComposer(renderer, renderTarget);
 composer.setPixelRatio(pixelRatio);
 composer.setSize(window.innerWidth, window.innerHeight);
 
-// N8AO renders scene colour and depth. Half-res + fast bilateral denoise keeps settle frames <10ms!
+// Single unified render pipeline for BOTH moving and still frames -> ZERO colour/brightness/AO fluctuation!
 const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
 n8aoPass.configuration.gammaCorrection = false;
 n8aoPass.configuration.aoRadius = 0.42;
@@ -120,7 +119,7 @@ n8aoPass.configuration.denoiseSamples = 3;
 n8aoPass.configuration.denoiseRadius = 6;
 n8aoPass.configuration.halfRes = true;
 
-// Bloom is a soft Gaussian glow: running at half resolution looks identical and is 4x faster!
+// Half-res HDR bloom (4x faster, identical wide glow)
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
   0.24,
@@ -129,28 +128,13 @@ const bloomPass = new UnrealBloomPass(
 );
 const gradePass = new ShaderPass(ArchPhotoGradeShader);
 const outputPass = new OutputPass();
+const smaaPass = new SMAAPass();
 
 composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
 composer.addPass(gradePass);
-composer.addPass(new SMAAPass());
 composer.addPass(outputPass);
-
-// Hardware-MSAA motion pipeline with matching color grading (zero brightness/color pop on stop!)
-const motionTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
-const motionComposer = new EffectComposer(renderer, motionTarget);
-motionComposer.setPixelRatio(1);
-motionComposer.addPass(new RenderPass(scene, camera));
-motionComposer.addPass(new ShaderPass(ArchPhotoGradeShader));
-motionComposer.addPass(new OutputPass());
-function resizeMotionTarget() {
-  const scale = Math.min(window.devicePixelRatio, 1.25, Math.sqrt(1550000 / (innerWidth * innerHeight)));
-  motionComposer.setSize(Math.max(1, Math.round(innerWidth * scale)), Math.max(1, Math.round(innerHeight * scale)));
-}
-resizeMotionTarget();
-function renderMotion() {
-  motionComposer.render();
-}
+composer.addPass(smaaPass);
 
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
 const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -680,13 +664,12 @@ function updateMinimapMarker() {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2600000 / (w * h)));
+  const pr = Math.min(window.devicePixelRatio, 1.35, Math.sqrt(1950000 / (w * h)));
   const reframe = ['dresser','onyx_wall','room_wide'].includes(activeViewId) && (camera.aspect<.9)!==(w/h<.9);
   camera.aspect = w / h;
   camera.fov=roomFov(camera.aspect);
   if(reframe) goToView(activeViewId,0);
   camera.updateProjectionMatrix();
-  resizeMotionTarget();
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
   composer.setPixelRatio(pr);
@@ -828,13 +811,14 @@ function animate(now = performance.now()) {
     }
   }
 
-  // Smooth zero-hitch settle: wait 160ms of stillness before running high-res AO+Bloom settle pass
+  // Single unified pipeline: ZERO colour/brightness/AO/bloom fluctuation between moving & still!
+  // Only the Wave Dresser mirror reflection refreshes on settle so movement stays stutter-free.
   if (moving) {
     scene.userData.moving = true;
-    settleAt = now + 160;
+    settleAt = now + 140;
     needsRender = false;
     updateMinimapMarker();
-    renderMotion();
+    composer.render();
   } else if (settleAt > 0 && now >= settleAt) {
     settleAt = 0;
     scene.userData.moving = false;
