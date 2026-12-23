@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sculptural Luxury Furniture · 3D Asset Studio (4K + GLB)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #f7f5f2; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1c1917; }
+  #viewport { position: fixed; inset: 0; }
+  #viewport canvas { display: block; width: 100%; height: 100%; }
+  #hud { pointer-events: none; position: fixed; inset: 0; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .title-box {
+    pointer-events: auto; background: rgba(255,255,255,0.88); backdrop-filter: blur(10px);
+    border: 1px solid rgba(180,148,96,0.35); border-radius: 10px; padding: 12px 16px; max-width: 520px;
+  }
+  .kicker { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #9c7432; font-weight: 700; margin-bottom: 4px; }
+  #piece-title { font-size: 17px; font-weight: 700; color: #1c1917; }
+  #piece-sub { font-size: 12px; color: #6b6258; margin-top: 3px; }
+  #piece-list {
+    pointer-events: auto; display: flex; flex-direction: column; gap: 4px; width: 280px;
+  }
+  .piece-btn {
+    appearance: none; border: 1px solid rgba(28,25,23,0.12); border-radius: 7px;
+    background: rgba(255,255,255,0.86); backdrop-filter: blur(8px);
+    color: #292524; padding: 8px 11px; text-align: left; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  .piece-btn:hover { background: #fff; border-color: #c59f56; }
+  .piece-btn.active { background: #1c1917; color: #f5d87e; border-color: #c59f56; font-weight: 600; }
+  .bottom { display: flex; justify-content: space-between; align-items: center; }
+  .hint { background: rgba(255,255,255,0.82); border: 1px solid rgba(0,0,0,0.08); border-radius: 999px; padding: 7px 14px; font-size: 12px; color: #57534e; }
+  .actions { pointer-events: auto; display: flex; gap: 8px; }
+  .act-btn {
+    appearance: none; border: 1px solid rgba(28,25,23,0.18); border-radius: 8px;
+    background: #1c1917; color: #faf6f0; padding: 9px 14px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; transition: background 0.14s ease;
+  }
+  .act-btn:hover { background: #3b3127; }
+  .act-btn.active { background: #9c7432; border-color: #9c7432; }
+  .act-btn.secondary { background: rgba(255,255,255,0.92); color: #1c1917; }
+  .act-btn.secondary:hover { background: #fff; }
+</style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <div id="hud">
+    <div class="top">
+      <div class="title-box">
+        <div class="kicker">MASTER SUITE · INDIVIDUAL 3D FURNITURE ASSETS</div>
+        <div id="piece-title"></div>
+        <div id="piece-sub"></div>
+      </div>
+      <div id="piece-list"></div>
+    </div>
+    <div class="bottom">
+      <div class="hint">Drag to rotate 360° · Scroll to zoom · Right-drag to pan</div>
+      <div class="actions">
+        <button class="act-btn secondary" id="btn-spin">Auto-Spin</button>
+        <button class="act-btn secondary" id="btn-glb">Export .GLB</button>
+        <button class="act-btn" id="btn-4k">Download 4K PNG</button>
+      </div>
+    </div>
+  </div>
+  <script type="module">/*__BUNDLE__*/</script>
+</body>
+</html>
