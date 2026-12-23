@@ -181,11 +181,22 @@ export async function createSuiteMaterials(maxAniso = 8) {
   ]);
 
   // 1. HERO BACKLIT "ONYX WAVE" FEATURE WALL
-  const onyxPBR = derivePBRMaps(onyxImg, {
-    maxDim: 768,
-    normalStrength: 1.4,
-    roughMin: 0.14,
-    roughMax: 0.3,
+  // Preserve the mineral detail while compressing the brown bands into honey and ivory.
+  const slab=makeCanvas(onyxImg.width,onyxImg.height);
+  const stone=slab.getContext('2d');
+  stone.drawImage(onyxImg,0,0);
+  const pixels=stone.getImageData(0,0,slab.width,slab.height);
+  const data=pixels.data;
+  for(let i=0;i<data.length;i+=4){
+    const lift=1-data[i+1]/255;
+    data[i]+=lift*25; data[i+1]+=lift*56; data[i+2]+=lift*65;
+  }
+  stone.putImageData(pixels,0,0);
+  const onyxPBR = derivePBRMaps(slab, {
+    maxDim: 1280,
+    normalStrength: .45,
+    roughMin: 0.38,
+    roughMax: 0.56,
     extractOnyxEmissive: true,
     rx: 1,
     ry: 1,
@@ -198,15 +209,15 @@ export async function createSuiteMaterials(maxAniso = 8) {
 
   const onyxWaveMat = new THREE.MeshPhysicalMaterial({
     map: onyxPBR.map,
-    color: 0xdac0a0,
+    color: 0xe7cdba,
     normalMap: onyxPBR.normalMap,
     normalScale: new THREE.Vector2(0.48, 0.48),
     roughnessMap: onyxPBR.roughnessMap,
     roughness: 1.0,
     metalness: 0.02,
-    clearcoat: 0.62,
-    clearcoatRoughness: 0.16,
-    emissive: new THREE.Color(0xff9b2a),
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.46,
+    emissive: new THREE.Color(0xffb356),
     emissiveMap: onyxPBR.emissiveMap,
     emissiveIntensity: 1.72,
     envMapIntensity: 0.82,
@@ -225,13 +236,13 @@ export async function createSuiteMaterials(maxAniso = 8) {
   const darkWalnutMat = new THREE.MeshPhysicalMaterial({
     map: walnutPBR.map,
     normalMap: walnutPBR.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(0.44, 0.44),
     roughnessMap: walnutPBR.roughnessMap,
     roughness: 1.0,
     metalness: 0.04,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.34,
-    color: 0x8c684d, // Rich deep dark espresso-walnut matching reference photo!
+    clearcoat: 0.095,
+    clearcoatRoughness: 0.46,
+    color: 0xf6d2aa, // Rich deep dark espresso-walnut matching reference photo!
     envMapIntensity: 0.78,
   });
 
@@ -258,14 +269,18 @@ export async function createSuiteMaterials(maxAniso = 8) {
     ry: 2.6,
     maxAniso,
   });
+  for(const tex of [carvedPBR.map, carvedPBR.normalMap, carvedPBR.roughnessMap]){
+    tex.wrapT=THREE.MirroredRepeatWrapping;
+    tex.repeat.y=4;
+  }
   const carvedWalnutMat = new THREE.MeshStandardMaterial({
     map: carvedPBR.map,
     normalMap: carvedPBR.normalMap,
-    normalScale: new THREE.Vector2(1.5, 1.5),
+    normalScale: new THREE.Vector2(0.72, 0.72),
     roughnessMap: carvedPBR.roughnessMap,
     roughness: 1.0,
     metalness: 0.05,
-    color: 0x8a664c,
+    color: 0xf8dbae,
     envMapIntensity: 0.8,
   });
 
@@ -344,12 +359,12 @@ export async function createSuiteMaterials(maxAniso = 8) {
     map: oakPBR.map,
     color: 0xdccbb8,
     normalMap: oakPBR.normalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65),
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: oakPBR.roughnessMap,
     roughness: 1.0,
     metalness: 0.02,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.36,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.5,
     envMapIntensity: 0.9,
   });
 
@@ -443,10 +458,11 @@ export async function createSuiteMaterials(maxAniso = 8) {
 
   // Rich deep antique bronze-gold for the monumental Chandelier outer rim (high contrast on cream ceiling!)
   const chandelierBrassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x9e6e28,
+    color: 0xd3964b,
+    side: THREE.DoubleSide,
     roughnessMap: brassRoughTex,
     roughness: 0.92,
-    metalness: 0.96,
+    metalness: 0.78,
     clearcoat: 0.28,
     clearcoatRoughness: 0.2,
     envMapIntensity: 1.65,
@@ -475,29 +491,30 @@ export async function createSuiteMaterials(maxAniso = 8) {
     roughness: 0.85,
     metalness: 0.96,
     clearcoat: 0.3,
-    clearcoatRoughness: 0.16,
+    clearcoatRoughness: 0.21,
     envMapIntensity: 1.65,
   });
 
   // 8. CRYSTAL WAVE CHANDELIER (Sparkling Champagne-Gold Faceted Glass — NO White-Out!)
   // Uses vertex/instanceColor for natural warm champagne / honey / diamond prism variation!
   const crystalRodMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffecc8,
-    emissive: new THREE.Color(0xe89830),
+    color: 0xc29268,
+    emissive: new THREE.Color(0xffc781),
     emissiveIntensity: 0.34,
     roughness: 0.04,
     metalness: 0.14,
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.48,
+    depthWrite: false,
     ior: 1.62,
     envMapIntensity: 2.5,
   });
 
   const crystalTipMat = new THREE.MeshStandardMaterial({
     color: 0xfff5e0,
-    emissive: new THREE.Color(0xffbd52),
+    emissive: new THREE.Color(0xffd7a3),
     emissiveIntensity: 1.12,
     roughness: 0.04,
     metalness: 0.25,
@@ -585,7 +602,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
       const gy = r() * 512;
       const rad = 40 + r() * 90;
       const g = ctx.createRadialGradient(gx, gy, 4, gx, gy, rad);
-      g.addColorStop(0, r() > 0.5 ? 'rgba(248,240,228,0.16)' : 'rgba(176,156,132,0.14)');
+      g.addColorStop(0, r() > 0.5 ? 'rgba(248,240,228,0.07)' : 'rgba(176,156,132,0.055)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 512);
@@ -599,7 +616,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     }
   }
   const wallPlasterMat = new THREE.MeshStandardMaterial({
-    map: finalizeTex(plasterC, 3, 2, true, maxAniso),
+    map: finalizeTex(plasterC, 1, 1, true, maxAniso),
     normalMap: finalizeTex(plasterN, 4, 3, false, maxAniso),
     normalScale: new THREE.Vector2(0.32, 0.32),
     color: 0xe6dac9,
@@ -698,7 +715,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
   // LIVE DESIGN CONTROLS (Onyx Tone, Floor Finish, Circuit Power)
   // =========================================================================
   const onyxTones = {
-    amber: { emissive: 0xff9b2a, intensity: 1.72 },
+    amber: { emissive: 0xffb356, intensity: 1.12 },
     champagne: { emissive: 0xffd088, intensity: 1.38 },
     sunset: { emissive: 0xeb641a, intensity: 1.88 },
   };
@@ -724,15 +741,15 @@ export async function createSuiteMaterials(maxAniso = 8) {
   }
 
   function setChandelierEmissive(on, moodBoost = 1.0) {
-    crystalRodMat.emissiveIntensity = on ? 0.34 * moodBoost : 0.01;
-    crystalTipMat.emissiveIntensity = on ? 1.12 * moodBoost : 0.01;
-    chandelierDiffuserMat.emissiveIntensity = on ? 0.85 * moodBoost : 0.03;
+    crystalRodMat.emissiveIntensity = on ? 0.14 * moodBoost : 0.01;
+    crystalTipMat.emissiveIntensity = on ? 0.41 * moodBoost : 0.01;
+    chandelierDiffuserMat.emissiveIntensity = on ? 0.55 * moodBoost : 0.03;
     if (on) chandelierBulbMat.color.setRGB(2.4 * moodBoost, 1.7 * moodBoost, 0.86 * moodBoost);
     else chandelierBulbMat.color.setHex(0x4a3d30);
   }
 
   function setPendantEmissive(on, moodBoost = 1.0) {
-    pendantGlassMat.emissiveIntensity = on ? 1.92 * moodBoost : 0.03;
+    pendantGlassMat.emissiveIntensity = on ? 1.48 * moodBoost : 0.03;
     pendantHaloMat.opacity = on ? Math.min(0.72, 0.56 * moodBoost) : 0.0;
   }
 
@@ -756,10 +773,10 @@ export async function createSuiteMaterials(maxAniso = 8) {
       bedroomFloorMat.map = oakPBR.map;
       bedroomFloorMat.color.setHex(0xdccbb8);
       bedroomFloorMat.normalMap = oakPBR.normalMap;
-      bedroomFloorMat.normalScale.set(0.65, 0.65);
+      bedroomFloorMat.normalScale.set(0.28, 0.28);
       bedroomFloorMat.roughnessMap = oakPBR.roughnessMap;
-      bedroomFloorMat.clearcoat = 0.24;
-      bedroomFloorMat.clearcoatRoughness = 0.36;
+      bedroomFloorMat.clearcoat = 0.12;
+      bedroomFloorMat.clearcoatRoughness = 0.5;
     } else if (key === 'herringbone') {
       bedroomFloorMat.map = herrPBR.map;
       bedroomFloorMat.color.setHex(0xffffff);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { N8AOPass } from 'n8ao';
 import villaEnvHdrUrl from './textures/villa-env.hdr';
@@ -27,8 +27,8 @@ const ArchPhotoGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uVignette: { value: 0.22 },
-    uContrast: { value: 1.045 },
-    uWarmth: { value: 0.018 },
+    uContrast: { value: 1.012 },
+    uWarmth: { value: 0.01 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -53,10 +53,12 @@ const ArchPhotoGradeShader = {
 
       // Gentle photographic micro-contrast curve (applied in linear space gently)
       c = max(vec3(0.0), (c - 0.18) * uContrast + 0.18);
+      float luma = dot(c, vec3(.2126,.7152,.0722));
+      c = mix(vec3(luma), c, .91);
 
       // Subtle architectural wide-angle lens vignette
       vec2 d = (vUv - 0.5) * vec2(1.25, 1.0);
-      float vig = smoothstep(0.95, 0.28, dot(d, d));
+      float vig = 1.0 - smoothstep(0.24, 0.86, dot(d, d));
       c *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(c, tex.a);
@@ -70,42 +72,49 @@ const renderer = new THREE.WebGLRenderer({
   preserveDrawingBuffer: true,
   powerPreference: 'high-performance',
 });
-const pixelRatio = Math.min(window.devicePixelRatio, 2);
+const pixelRatio = Math.min(window.devicePixelRatio, 2, Math.sqrt(8294400 / (innerWidth * innerHeight)));
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.86;
+renderer.toneMappingExposure = 0.89;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xebe4da);
 scene.environment = await loadVillaEnvironment(renderer);
 scene.environmentRotation.y = Math.PI * 0.65;
-scene.environmentIntensity = 0.48;
+scene.environmentIntensity = 0.62;
 
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.08, 120);
+// Preserve enough horizontal field of view to see both pendants on a phone.
+function roomFov(aspect) {
+  return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2*Math.atan(.595/aspect)),64,106);
+}
+const aspect=window.innerWidth/window.innerHeight;
+const camera = new THREE.PerspectiveCamera(roomFov(aspect), aspect, 0.08, 120);
 
 // --- HDR HALF-FLOAT MSAA COMPOSER + N8AO GLOBAL OCCLUSION + CRISP UNREAL BLOOM + FILMIC GRADING ---
 const renderTarget = new THREE.WebGLRenderTarget(
   window.innerWidth * pixelRatio,
   window.innerHeight * pixelRatio,
-  { type: THREE.HalfFloatType, samples: 4 }
+  { type: THREE.HalfFloatType, samples: 0 }
 );
 const composer = new EffectComposer(renderer, renderTarget);
 composer.setPixelRatio(pixelRatio);
 composer.setSize(window.innerWidth, window.innerHeight);
 
-const renderPass = new RenderPass(scene, camera);
+// N8AO renders scene colour and depth. Do not draw the full room twice.
 const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
-n8aoPass.configuration.aoRadius = 0.7;
+// OutputPass encodes sRGB once, after bloom and grading. Keep AO in linear HDR.
+n8aoPass.configuration.gammaCorrection = false;
+n8aoPass.configuration.aoRadius = 0.38;
 n8aoPass.configuration.distanceFalloff = 1.15;
-n8aoPass.configuration.intensity = 2.6;
+n8aoPass.configuration.intensity = 2.05;
 n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
 n8aoPass.configuration.aoSamples = 16;
 n8aoPass.configuration.denoiseSamples = 8;
-n8aoPass.configuration.denoiseRadius = 8;
+n8aoPass.configuration.denoiseRadius = 5;
 n8aoPass.configuration.halfRes = false;
 
 const bloomPass = new UnrealBloomPass(
@@ -117,17 +126,18 @@ const bloomPass = new UnrealBloomPass(
 const gradePass = new ShaderPass(ArchPhotoGradeShader);
 const outputPass = new OutputPass();
 
-composer.addPass(renderPass);
+
 composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
 composer.addPass(gradePass);
+composer.addPass(new SMAAPass());
 composer.addPass(outputPass);
 
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
 const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 const mats = await createSuiteMaterials(maxAniso);
 const world = buildMasterSuite(scene, mats, (bloomStrength) => {
-  bloomPass.strength = bloomStrength;
+  bloomPass.strength = bloomStrength * .31;
 });
 
 // --- CLICK-TO-WALK PULSING FLOOR RETICLE ---
@@ -203,7 +213,7 @@ function goToView(viewId, duration = 1.1) {
   if (!v) return;
   activeViewId = v.id;
   walkGoal = null;
-  eyeOffset = 0;
+  eyeOffset = v.mode === "walk" ? v.pos[1] - EYE_H : 0;
   updateActiveViewUI();
   world.setCeilingVisible(v.showCeiling);
 
@@ -211,8 +221,13 @@ function goToView(viewId, duration = 1.1) {
   const startQuat = camera.quaternion.clone();
   const endPos = new THREE.Vector3(...v.pos);
   const endTarget = new THREE.Vector3(...v.target);
+  if(v.id==='onyx_wall' && camera.aspect<.9){
+    endPos.set(.87,1.65,2.26);
+    endTarget.set(4.45,1.64,2.26);
+    eyeOffset=endPos.y-EYE_H;
+  }
   if(v.id==='dresser' && camera.aspect<1.1){
-    endPos.set(Math.min(4.05,.45+1.84/camera.aspect),1.28,2.63);
+    endPos.set(Math.min(4.05,.45+1.1/(camera.aspect*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))),1.28,2.63);
   }
 
   const tmpCam = camera.clone();
@@ -246,6 +261,10 @@ function raycastFloor(clientX, clientY) {
   ndc.y = -(clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(world.walkableMeshes, false);
+  if(mode==='walk' && hits.length){
+    const point=raycaster.ray.intersectBox(world.dresserBounds,new THREE.Vector3());
+    if(point && camera.position.distanceTo(point)<hits[0].distance) return null;
+  }
   if (!hits.length) return null;
   if (hits[0].face && hits[0].face.normal.y < 0.5) return null;
   return hits[0];
@@ -256,7 +275,13 @@ const dom = renderer.domElement;
 dom.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 && e.button !== 2) return;
   stopTour();
+  if(transition && mode==='walk'){
+    const direction=camera.getWorldDirection(new THREE.Vector3());
+    syncAnglesFromLookAt(camera.position,camera.position.clone().add(direction));
+    eyeOffset=camera.position.y-EYE_H;
+  }
   transition = null;
+  walkGoal = null;
   isDragging = true;
   pointerMoved = 0;
   lastPointer = { x: e.clientX, y: e.clientY };
@@ -326,7 +351,7 @@ dom.addEventListener('pointerup', (e) => {
           start: camera.position.clone(),
           end: targetPos,
           elapsed: 0,
-          duration: THREE.MathUtils.clamp(camera.position.distanceTo(targetPos) * 0.3, 0.35, 1.3),
+          duration: THREE.MathUtils.clamp(camera.position.distanceTo(targetPos) / 1.65, 0.32, 3.5),
         };
       }
     }
@@ -591,20 +616,20 @@ function updateMinimapMarker() {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const reframe = activeViewId==='dresser' && (camera.aspect<1.1)!==(w/h<1.1);
+  const reframe = ['dresser','onyx_wall'].includes(activeViewId) && (camera.aspect<.9)!==(w/h<.9);
   camera.aspect = w / h;
-  if(reframe) goToView('dresser',0);
+  camera.fov=roomFov(camera.aspect);
+  if(reframe) goToView(activeViewId,0);
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  n8aoPass.setSize(w, h);
-  bloomPass.setSize(w, h);
+
 });
 
-// Open on the installed dresser unless a view is requested.
-goToView('dresser', 0);
+// Open on the Onyx Wave wall unless a view is requested.
+goToView('onyx_wall', 0);
 document.getElementById('dresser-plant').onchange = e => {world.plant.visible = e.target.checked;};
-if(window.innerWidth < 720) viewToggleBtn.click();
+if(window.innerWidth < 720) {viewListEl.classList.add('collapsed');viewToggleBtn.classList.add('collapsed');}
 const hash = window.location.hash.replace(/^#/, '');
 const parts = new Set(hash.split('&').filter(Boolean));
 const vm = hash.match(/view=([a-z_]+)/i);
@@ -660,7 +685,7 @@ function animate(now = performance.now()) {
     world.clampWalkPosition(camera.position);
     if (t >= 1) walkGoal = null;
   } else if (mode === 'walk') {
-    const speed = 2.4 * dt;
+    const speed = 1.55 * dt;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     fwd.y = 0;
     if (fwd.lengthSq() > 0.0001) fwd.normalize();
