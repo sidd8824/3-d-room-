@@ -69,14 +69,17 @@ const ArchPhotoGradeShader = {
 const container = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
-  preserveDrawingBuffer: true,
   powerPreference: 'high-performance',
 });
-const pixelRatio = Math.min(window.devicePixelRatio, 2, Math.sqrt(8294400 / (innerWidth * innerHeight)));
+// Cap pixel count to crisp Retina (~2.6M px) instead of 4K (8.3M px) for locked 60fps smoothness
+const pixelRatio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2600000 / (innerWidth * innerHeight)));
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// Static architectural scene: bake shadow map on demand instead of re-rendering 2048x2048 every frame!
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.89;
 container.appendChild(renderer.domElement);
@@ -104,28 +107,27 @@ const composer = new EffectComposer(renderer, renderTarget);
 composer.setPixelRatio(pixelRatio);
 composer.setSize(window.innerWidth, window.innerHeight);
 
-// N8AO renders scene colour and depth. Do not draw the full room twice.
+// N8AO renders scene colour and depth. Half-res + bilateral denoise is ~8x faster with crisp edges!
 const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
-// OutputPass encodes sRGB once, after bloom and grading. Keep AO in linear HDR.
 n8aoPass.configuration.gammaCorrection = false;
-n8aoPass.configuration.aoRadius = 0.38;
+n8aoPass.configuration.aoRadius = 0.42;
 n8aoPass.configuration.distanceFalloff = 1.15;
 n8aoPass.configuration.intensity = 2.05;
 n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
-n8aoPass.configuration.aoSamples = 16;
-n8aoPass.configuration.denoiseSamples = 8;
-n8aoPass.configuration.denoiseRadius = 5;
-n8aoPass.configuration.halfRes = false;
+n8aoPass.configuration.aoSamples = 8;
+n8aoPass.configuration.denoiseSamples = 4;
+n8aoPass.configuration.denoiseRadius = 6;
+n8aoPass.configuration.halfRes = true;
 
+// Bloom is a soft Gaussian glow: running at half resolution looks identical and is 4x faster!
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.24, // crisp jewel-like HDR bloom
-  0.54, // controlled glow radius
-  1.12  // strict HDR threshold: ONLY true light emitters bloom (zero haze on walls/curtains!)
+  new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
+  0.24,
+  0.54,
+  1.12
 );
 const gradePass = new ShaderPass(ArchPhotoGradeShader);
 const outputPass = new OutputPass();
-
 
 composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
@@ -208,9 +210,17 @@ function applyOrbitCamera() {
   camera.lookAt(orbitTarget);
 }
 
+let needsRender = true;
+let lastHoverRayMs = 0;
+function markDirty(rebakeShadows = false) {
+  needsRender = true;
+  if (rebakeShadows) renderer.shadowMap.needsUpdate = true;
+}
+
 function goToView(viewId, duration = 1.1) {
   const v = world.views.find((x) => x.id === viewId);
   if (!v) return;
+  markDirty();
   activeViewId = v.id;
   walkGoal = null;
   eyeOffset = v.mode === "walk" ? v.pos[1] - EYE_H : 0;
@@ -305,15 +315,22 @@ dom.addEventListener('pointermove', (e) => {
       applyWalkRotation();
     }
     reticleGroup.visible = false;
+    markDirty();
     return;
   }
+
+  const nowMs = performance.now();
+  if (nowMs - lastHoverRayMs < 32) return;
+  lastHoverRayMs = nowMs;
 
   const hit = raycastFloor(e.clientX, e.clientY);
   if (hit) {
     reticleGroup.position.set(hit.point.x, 0.025, hit.point.z);
     reticleGroup.visible = true;
     dom.style.cursor = 'pointer';
+    markDirty();
   } else {
+    if (reticleGroup.visible) markDirty();
     reticleGroup.visible = false;
     dom.style.cursor = mode === 'orbit' ? 'grab' : 'default';
   }
@@ -373,6 +390,7 @@ dom.addEventListener('wheel', (e) => {
     camera.position.addScaledVector(fwd, -e.deltaY * 0.0035);
     world.clampWalkPosition(camera.position);
   }
+  markDirty();
 }, { passive: false });
 
 dom.addEventListener('touchstart', (e) => {
@@ -393,6 +411,7 @@ dom.addEventListener('touchmove', (e) => {
     orbitRadius -= (dist - pinchStartDist) * 0.04;
     pinchStartDist = dist;
     applyOrbitCamera();
+    markDirty();
   }
 }, { passive: true });
 
@@ -504,6 +523,7 @@ customCloseBtn.addEventListener('click', toggleCustomizer);
 function applyMood(moodKey, silent = false) {
   lightingMode = moodKey;
   world.setLightingMode(moodKey);
+  markDirty(true);
   document.querySelectorAll('[data-mood]').forEach((b) => {
     b.classList.toggle('active', b.dataset.mood === moodKey);
   });
@@ -529,6 +549,7 @@ document.querySelectorAll('[data-circuit]').forEach((btn) => {
     const isNowOn = !btn.classList.contains('active');
     btn.classList.toggle('active', isNowOn);
     world.setCircuit(btn.dataset.circuit, isNowOn);
+    markDirty();
     showToast(`${btn.textContent.trim()}: ${isNowOn ? 'ON' : 'OFF'}`);
   });
 });
@@ -539,6 +560,7 @@ document.querySelectorAll('[data-onyx]').forEach((btn) => {
     document.querySelectorAll('[data-onyx]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     mats.setOnyxTone(btn.dataset.onyx);
+    markDirty();
     showToast(`Onyx Glow: ${btn.textContent.trim()}`);
   });
 });
@@ -549,6 +571,7 @@ document.querySelectorAll('[data-floor]').forEach((btn) => {
     document.querySelectorAll('[data-floor]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     mats.setFloorFinish(btn.dataset.floor);
+    markDirty();
     showToast(`Floor: ${btn.textContent.trim()}`);
   });
 });
@@ -559,6 +582,7 @@ document.querySelectorAll('[data-west]').forEach((btn) => {
     document.querySelectorAll('[data-west]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     world.setWestWallStyle(btn.dataset.west);
+    markDirty(true);
     showToast(`Opposite Wall: ${btn.textContent.trim()}`);
   });
 });
@@ -616,19 +640,26 @@ function updateMinimapMarker() {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const pr = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2600000 / (w * h)));
   const reframe = ['dresser','onyx_wall'].includes(activeViewId) && (camera.aspect<.9)!==(w/h<.9);
   camera.aspect = w / h;
   camera.fov=roomFov(camera.aspect);
   if(reframe) goToView(activeViewId,0);
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
+  composer.setPixelRatio(pr);
   composer.setSize(w, h);
-
+  bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+  markDirty();
 });
 
 // Open on the Onyx Wave wall unless a view is requested.
 goToView('onyx_wall', 0);
-document.getElementById('dresser-plant').onchange = e => {world.plant.visible = e.target.checked;};
+document.getElementById('dresser-plant').onchange = e => {
+  world.plant.visible = e.target.checked;
+  markDirty(true);
+};
 if(window.innerWidth < 720) {viewListEl.classList.add('collapsed');viewToggleBtn.classList.add('collapsed');}
 const hash = window.location.hash.replace(/^#/, '');
 const parts = new Set(hash.split('&').filter(Boolean));
@@ -659,6 +690,8 @@ function animate(now = performance.now()) {
   const dt = Math.min((now - lastMs) / 1000, 0.05);
   lastMs = now;
   elapsed += dt;
+
+  let active = needsRender || isDragging || reticleGroup.visible || Boolean(transition) || Boolean(walkGoal) || tourRunning;
 
   if (reticleGroup.visible) {
     const s = 1 + Math.sin(elapsed * 5) * 0.07;
@@ -702,6 +735,7 @@ function animate(now = performance.now()) {
       stopTour();
       camera.position.y = EYE_H + eyeOffset;
       world.clampWalkPosition(camera.position);
+      active = true;
     }
   } else if (mode === 'orbit' && !isDragging && tourRunning) {
     orbitTheta += dt * 0.25;
@@ -717,8 +751,11 @@ function animate(now = performance.now()) {
     }
   }
 
-  updateMinimapMarker();
-  composer.render();
+  if (active) {
+    needsRender = false;
+    updateMinimapMarker();
+    composer.render();
+  }
 }
 
 animate();

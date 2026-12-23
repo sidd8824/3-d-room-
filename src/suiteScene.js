@@ -277,7 +277,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // Refined Recessed Curtain Cove Pelmet (stops cleanly before carved walnut corner!)
   addBox(suite, 4.18, 0.16, 0.12, mats.ceilingPlasterMat, 2.1, CEIL_H - 0.08, 0.38, false);
   addBox(suite, 4.08, 0.018, 0.028, mats.warmCoveGlow, 2.1, CEIL_H - 0.13, 0.31, false);
-  addCircuitLight('coves', 0xffe2b0, 0.72, 4.0, 2.0, 2.04, 2.98, 0.38);
 
   // Pleated Belgian Linen Drapes & Sheer Panels emerging seamlessly from inside ceiling cove!
   const leftSheer = new THREE.Mesh(createPleatedCurtainGeo(0.44, 2.67, 4.5, 0.025, 96, 18), mats.sheerCurtainMat);
@@ -359,10 +358,9 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 0.055, 3.14, 0.02, mats.brushedBrassMat, 4.442, 1.67, 3.635);
   addBox(suite, 0.055, 0.02, onyxCenterW + 0.04, mats.brushedBrassMat, 4.442, 3.23, Z_CENTER, false);
 
-  // Calibrated RectAreaLight across the Onyx Wave wall casting warm amber bounce without blowing out opposite wall!
+  // Calibrated RectAreaLight + consolidated single centered wash across the Onyx Wave wall!
   addAreaLight('onyx', 0xffc385, 0.72, 2.66, 2.95, 4.38, 1.66, Z_CENTER, new THREE.Vector3(1.5, 1.66, Z_CENTER));
-  addCircuitLight('onyx', 0xffcf93, 0.21, 4.5, 2.0, 3.98, 1.95, 1.65);
-  addCircuitLight('onyx', 0xffcf93, 0.21, 4.5, 2.0, 3.98, 1.45, 2.85);
+  addCircuitLight('onyx', 0xffcf93, 0.38, 5.0, 1.9, 3.98, 1.72, Z_CENTER);
 
   // Flanking Dark Walnut Wings (Left: Z 0.02..0.875, Right: Z 3.645..4.50)
   addBox(suite, 0.04, 3.14, 0.86, mats.darkWalnutMat, 4.475, 1.67, 0.445);
@@ -525,7 +523,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   ];
   const totalRods = ringSpecs.reduce((acc, s) => acc + s.count, 0);
 
-  const rodGeo = new THREE.CylinderGeometry(0.0108, 0.0103, 1.0, 8);
+  const rodGeo = new THREE.CylinderGeometry(0.0108, 0.0103, 1.0, 6);
   const rodInst = new THREE.InstancedMesh(rodGeo, mats.crystalRodMat, totalRods);
 
   const tipGeo = new THREE.OctahedronGeometry(0.008, 0);
@@ -572,15 +570,15 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   tipInst.instanceMatrix.needsUpdate = true;
   chandelierGroup.add(rodInst, tipInst);
 
-  // 164 Crisp Golden Internal Pinpoint Fairy-Light Bulbs peeking between crystal tiers!
+  // 96 Crisp Golden Internal Pinpoint Fairy-Light Bulbs peeking between crystal tiers!
   const bulbCoords = [];
-  for (const [br, bc] of [[1.12, 60], [0.84, 48], [0.56, 36], [0.28, 20]]) {
+  for (const [br, bc] of [[1.12, 36], [0.84, 28], [0.56, 20], [0.28, 12]]) {
     for (let i = 0; i < bc; i++) {
       const a = (i / bc) * Math.PI * 2 + br;
       bulbCoords.push([Math.cos(a) * br * CH_SX, -0.16 - (i % 4) * 0.036, Math.sin(a) * br * CH_SZ]);
     }
   }
-  const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.012, 8, 8), mats.chandelierBulbMat, bulbCoords.length);
+  const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.013, 6, 6), mats.chandelierBulbMat, bulbCoords.length);
   bulbCoords.forEach(([bx, by, bz], bi) => {
     dummy.position.set(bx, by, bz);
     dummy.rotation.set(0, 0, 0);
@@ -593,11 +591,9 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   ceilingGroup.add(chandelierGroup);
 
-  // Calibrated Overhead Physical RectAreaLight + Warm Chandelier Pool Lights (inverse-square falloff!)
+  // Calibrated Overhead Physical RectAreaLight + consolidated central Chandelier Pool Light!
   addAreaLight('chandelier', 0xffdfb2, 2.1, .85, 1.72, CH_X, 3.12, CH_Z, new THREE.Vector3(CH_X, 0.0, CH_Z), ceilingGroup);
-  addCircuitLight('chandelier', 0xffdfb8, .45, 9.5, 2.0, CH_X, 2.28, CH_Z, ceilingGroup);
-  addCircuitLight('chandelier', 0xffe5c6, 0.18, 6.5, 2.0, CH_X + 0.62, 2.38, CH_Z, ceilingGroup);
-  addCircuitLight('chandelier', 0xffe5c6, 0.18, 6.5, 2.0, CH_X - 0.62, 2.38, CH_Z, ceilingGroup);
+  addCircuitLight('chandelier', 0xffdfb8, 0.78, 9.5, 1.9, CH_X, 2.32, CH_Z, ceilingGroup);
 
   // =========================================================================
   // 4. RECESSED ARCHITECTURAL PIN-SPOT CEILING DOWNLIGHTS (Brushed Brass Trim + Dark Baffle)
@@ -638,12 +634,17 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   dresser.add(plant);
   suite.add(dresser);
 
-  // The front pane reflects the actual bedroom and its current lighting.
+  // The front pane reflects the actual bedroom (optimized 640x426 + skips N8AO depth pre-pass!).
   const frame = dresser.getObjectByName('mirror');
   const glass = frame.children.find(m => m.material === furniture.mirrorGlass && m.position.z > -.208);
   const reflection = new Reflector(glass.geometry, {
-    color: 0x888684, textureWidth: 1536, textureHeight: 1024, multisample: 2, clipBias: .001
+    color: 0x888684, textureWidth: 640, textureHeight: 426, multisample: 0, clipBias: .001
   });
+  const origMirrorRender = reflection.onBeforeRender.bind(reflection);
+  reflection.onBeforeRender = (renderer, scn, cam, geo, mat, grp) => {
+    if (scn.overrideMaterial) return; // Skip redundant full-room mirror render during N8AO depth/normal pre-pass!
+    origMirrorRender(renderer, scn, cam, geo, mat, grp);
+  };
   reflection.position.copy(glass.position);
   reflection.scale.copy(glass.scale);
   frame.remove(glass);

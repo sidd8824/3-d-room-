@@ -233,28 +233,24 @@ export async function createSuiteMaterials(maxAniso = 8) {
     ry: 2,
     maxAniso,
   });
-  const darkWalnutMat = new THREE.MeshPhysicalMaterial({
+  const darkWalnutMat = new THREE.MeshStandardMaterial({
     map: walnutPBR.map,
     normalMap: walnutPBR.normalMap,
     normalScale: new THREE.Vector2(0.44, 0.44),
     roughnessMap: walnutPBR.roughnessMap,
-    roughness: 1.0,
+    roughness: 0.94,
     metalness: 0.04,
-    clearcoat: 0.095,
-    clearcoatRoughness: 0.46,
     color: 0xf6d2aa, // Rich deep dark espresso-walnut matching reference photo!
     envMapIntensity: 0.78,
   });
 
-  const wardrobeWoodMat = new THREE.MeshPhysicalMaterial({
+  const wardrobeWoodMat = new THREE.MeshStandardMaterial({
     map: walnutPBR.map,
     normalMap: walnutPBR.normalMap,
     normalScale: new THREE.Vector2(0.65, 0.65),
     roughnessMap: walnutPBR.roughnessMap,
-    roughness: 1.0,
+    roughness: 0.9,
     metalness: 0.05,
-    clearcoat: 0.26,
-    clearcoatRoughness: 0.32,
     color: 0xa48066,
     envMapIntensity: 0.85,
   });
@@ -355,43 +351,37 @@ export async function createSuiteMaterials(maxAniso = 8) {
     maxAniso,
   });
 
-  const bedroomFloorMat = new THREE.MeshPhysicalMaterial({
+  const bedroomFloorMat = new THREE.MeshStandardMaterial({
     map: oakPBR.map,
     color: 0xdccbb8,
     normalMap: oakPBR.normalMap,
     normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: oakPBR.roughnessMap,
-    roughness: 1.0,
+    roughness: 0.92,
     metalness: 0.02,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.5,
     envMapIntensity: 0.9,
   });
 
-  const marbleFloorMat = new THREE.MeshPhysicalMaterial({
+  const marbleFloorMat = new THREE.MeshStandardMaterial({
     map: marblePBR.map,
     color: 0xe6ddd2,
     normalMap: marblePBR.normalMap,
     normalScale: new THREE.Vector2(0.35, 0.35),
     roughnessMap: marblePBR.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    clearcoat: 0.68,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 1.05,
+    roughness: 0.72,
+    metalness: 0.05,
+    envMapIntensity: 1.08,
   });
 
-  const bathWallMat = new THREE.MeshPhysicalMaterial({
+  const bathWallMat = new THREE.MeshStandardMaterial({
     map: bathMarblePBR.map,
     color: 0xe8e0d5,
     normalMap: bathMarblePBR.normalMap,
     normalScale: new THREE.Vector2(0.35, 0.35),
     roughnessMap: bathMarblePBR.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 0.95,
+    roughness: 0.76,
+    metalness: 0.05,
+    envMapIntensity: 0.98,
   });
 
   // 5. BELGIAN LINEN DRAPES & DELICATE SHEER VOILE (Open framing clear black-mullion window!)
@@ -456,15 +446,13 @@ export async function createSuiteMaterials(maxAniso = 8) {
   }
   const brassRoughTex = finalizeTex(brushC, 4, 2, false, maxAniso);
 
-  // Rich deep antique bronze-gold for the monumental Chandelier outer rim (high contrast on cream ceiling!)
-  const chandelierBrassMat = new THREE.MeshPhysicalMaterial({
+  // Rich deep antique bronze-gold for the monumental Chandelier outer rim (fast PBR metallic!)
+  const chandelierBrassMat = new THREE.MeshStandardMaterial({
     color: 0xd3964b,
     side: THREE.DoubleSide,
     roughnessMap: brassRoughTex,
-    roughness: 0.92,
+    roughness: 0.85,
     metalness: 0.78,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.2,
     envMapIntensity: 1.65,
   });
 
@@ -475,40 +463,32 @@ export async function createSuiteMaterials(maxAniso = 8) {
     envMapIntensity: 1.05,
   });
 
-  const brushedBrassMat = new THREE.MeshPhysicalMaterial({
+  const brushedBrassMat = new THREE.MeshStandardMaterial({
     color: 0xc29248,
     roughnessMap: brassRoughTex,
-    roughness: 1.0,
+    roughness: 0.92,
     metalness: 0.94,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.22,
     envMapIntensity: 1.45,
   });
 
-  const brightGoldBrassMat = new THREE.MeshPhysicalMaterial({
+  const brightGoldBrassMat = new THREE.MeshStandardMaterial({
     color: 0xd9aa58,
     roughnessMap: brassRoughTex,
-    roughness: 0.85,
+    roughness: 0.78,
     metalness: 0.96,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.21,
     envMapIntensity: 1.65,
   });
 
-  // 8. CRYSTAL WAVE CHANDELIER (Sparkling Champagne-Gold Faceted Glass — NO White-Out!)
-  // Uses vertex/instanceColor for natural warm champagne / honey / diamond prism variation!
-  const crystalRodMat = new THREE.MeshPhysicalMaterial({
+  // 8. CRYSTAL WAVE CHANDELIER (Fast High-Specular Sparkling Faceted Glass!)
+  const crystalRodMat = new THREE.MeshStandardMaterial({
     color: 0xc29268,
     emissive: new THREE.Color(0xffc781),
     emissiveIntensity: 0.34,
-    roughness: 0.04,
-    metalness: 0.14,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    roughness: 0.05,
+    metalness: 0.22,
     transparent: true,
     opacity: 0.48,
     depthWrite: false,
-    ior: 1.62,
     envMapIntensity: 2.5,
   });
 
@@ -574,14 +554,13 @@ export async function createSuiteMaterials(maxAniso = 8) {
       ectx.fill();
     }
   }
-  const pendantGlassMat = new THREE.MeshPhysicalMaterial({
+  const pendantGlassMat = new THREE.MeshStandardMaterial({
     map: finalizeTex(pendantGlassC, 1, 1, true, maxAniso),
     emissive: new THREE.Color(0xffa438),
     emissiveMap: finalizeTex(pendantEmisC, 1, 1, true, maxAniso),
     emissiveIntensity: 1.92,
-    roughness: 0.34,
+    roughness: 0.32,
     metalness: 0.04,
-    clearcoat: 0.4,
     transparent: true,
     opacity: 0.96,
   });
@@ -775,24 +754,21 @@ export async function createSuiteMaterials(maxAniso = 8) {
       bedroomFloorMat.normalMap = oakPBR.normalMap;
       bedroomFloorMat.normalScale.set(0.28, 0.28);
       bedroomFloorMat.roughnessMap = oakPBR.roughnessMap;
-      bedroomFloorMat.clearcoat = 0.12;
-      bedroomFloorMat.clearcoatRoughness = 0.5;
+      bedroomFloorMat.roughness = 0.92;
     } else if (key === 'herringbone') {
       bedroomFloorMat.map = herrPBR.map;
       bedroomFloorMat.color.setHex(0xffffff);
       bedroomFloorMat.normalMap = herrPBR.normalMap;
       bedroomFloorMat.normalScale.set(0.75, 0.75);
       bedroomFloorMat.roughnessMap = herrPBR.roughnessMap;
-      bedroomFloorMat.clearcoat = 0.3;
-      bedroomFloorMat.clearcoatRoughness = 0.32;
+      bedroomFloorMat.roughness = 0.88;
     } else if (key === 'marble') {
       bedroomFloorMat.map = marblePBR.map;
       bedroomFloorMat.color.setHex(0xe6ddd2);
       bedroomFloorMat.normalMap = marblePBR.normalMap;
       bedroomFloorMat.normalScale.set(0.35, 0.35);
       bedroomFloorMat.roughnessMap = marblePBR.roughnessMap;
-      bedroomFloorMat.clearcoat = 0.68;
-      bedroomFloorMat.clearcoatRoughness = 0.14;
+      bedroomFloorMat.roughness = 0.72;
     }
     bedroomFloorMat.needsUpdate = true;
   }
