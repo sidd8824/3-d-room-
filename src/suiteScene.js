@@ -473,7 +473,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(vanity, 1.2, 0.02, 0.02, mats.brushedBrassMat, 0, 0.74, -0.29, false);
   const bathOnyx = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 2.9), mats.onyxWaveMat);
   bathOnyx.rotation.y = Math.PI;
-  bathOnyx.position.set(0, 1.55, 0.305);
+  // Sit 10 mm in front of the marble face (world Z 3.325), behind the mirror halo.
+  bathOnyx.position.set(0, 1.55, 0.295);
   vanity.add(bathOnyx);
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.14, 28), mats.ceramicWhite);
   basin.scale.set(1.25, 1, 0.88);
