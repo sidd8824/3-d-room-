@@ -1,3 +1,4 @@
+import floorContactUrl from './textures/floor-contact.png';
 import * as THREE from 'three';
 import onyxWaveUrl from './textures/onyx-wave.jpg';
 import carvedWalnutUrl from './textures/carved-walnut.jpg';
@@ -170,6 +171,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     gardenImg,
     linenImg,
     marbleImg,
+    floorContact,
   ] = await Promise.all([
     loadImage(onyxWaveUrl),
     loadImage(carvedWalnutUrl),
@@ -178,6 +180,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     loadImage(gardenViewUrl),
     loadImage(linenDrapeUrl),
     loadImage(calacattaMarbleUrl),
+    loadImage(floorContactUrl),
   ]);
 
   // 1. HERO BACKLIT "ONYX WAVE" FEATURE WALL
@@ -351,7 +354,11 @@ export async function createSuiteMaterials(maxAniso = 8) {
     maxAniso,
   });
 
+  const contact = new THREE.Texture(floorContact);
+  contact.needsUpdate = true;
   const bedroomFloorMat = new THREE.MeshStandardMaterial({
+    aoMap: contact,
+    aoMapIntensity: .8,
     map: oakPBR.map,
     color: 0xdccbb8,
     normalMap: oakPBR.normalMap,

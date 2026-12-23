@@ -33,12 +33,12 @@
   }
   #view-list {
     display: flex; flex-direction: column; gap: 2px;
-    overflow: hidden; max-height: 400px;
+    overflow-y: auto; max-height: min(400px, calc(100dvh - 124px));
     transition: max-height 0.25s ease, opacity 0.2s ease;
   }
   #view-list.collapsed { max-height: 0; opacity: 0; pointer-events: none; }
   .view-item {
-    appearance: none; border: none; width: 100%; height: 30px; padding: 0 10px;
+    appearance: none; border: none; width: 100%; flex-shrink: 0; height: 30px; padding: 0 10px;
     text-align: left; font-size: 12px; font-weight: 500; color: #f1ede6;
     background: rgba(20, 16, 13, 0.82); backdrop-filter: blur(6px);
     cursor: pointer; transition: background 0.14s ease;
@@ -207,11 +207,20 @@
       <g class="map-pin" data-view="dresser"><title>Wave dresser</title>
         <rect x="20" y="55" width="16" height="48" rx="5" fill="#75432c" stroke="#e8c064"/>
       </g>
+      <g class="map-pin" data-view="room_wide" fill="#89684c" stroke="#e6c396"><title>Bed and bench</title>
+        <rect x="72" y="51" width="60" height="56" rx="4"/>
+        <rect x="111" y="55" width="16" height="48" rx="4" fill="#dac9ac"/>
+        <rect x="56" y="58" width="13" height="42" rx="5"/>
+      </g>
+      <g class="map-pin" data-view="vanity" fill="#75432c" stroke="#e8c064"><title>Vanity and stool</title>
+        <rect x="20" y="131" width="14" height="37" rx="3"/>
+        <circle cx="44" cy="143" r="6"/>
+      </g>
       <!-- Clickable Room Pins -->
       <g class="map-pin" data-view="onyx_wall">
         <circle cx="44" cy="79" r="5" fill="#e8c064"/>
-        <text class="map-lbl" x="25" y="138">MASTER BEDROOM</text>
-        <text class="map-dim" x="25" y="147">14′-9″ × 20′-0″</text>
+        <text class="map-lbl" x="57" y="138">MASTER BEDROOM</text>
+        <text class="map-dim" x="57" y="147">14′-9″ × 20′-0″</text>
       </g>
       <g class="map-pin" data-view="dress">
         <circle cx="182" cy="142" r="5" fill="#e8c064"/>

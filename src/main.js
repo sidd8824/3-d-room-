@@ -68,10 +68,10 @@ const ArchPhotoGradeShader = {
 
 const container = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({
-  antialias: true,
+  antialias: false,
   powerPreference: 'high-performance',
 });
-// Cap pixel count to crisp Retina (~2.6M px) instead of 4K (8.3M px) for locked 60fps smoothness
+// Limit memory for the full-quality still frame.
 const pixelRatio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2600000 / (innerWidth * innerHeight)));
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -135,6 +135,22 @@ composer.addPass(gradePass);
 composer.addPass(new SMAAPass());
 composer.addPass(outputPass);
 
+// Keep the display buffer fixed. Render movement to one smaller HDR buffer
+// and run the full still-image pipeline once the camera settles.
+const motionTarget = new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
+function resizeMotionTarget() {
+  const scale = Math.min(window.devicePixelRatio, 1, Math.sqrt(920000/(innerWidth*innerHeight)));
+  motionTarget.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale));
+}
+resizeMotionTarget();
+function renderMotion() {
+  renderer.setRenderTarget(motionTarget);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  outputPass.renderToScreen = true;
+  outputPass.render(renderer, null, motionTarget);
+}
+
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
 const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 const mats = await createSuiteMaterials(maxAniso);
@@ -142,7 +158,7 @@ const world = buildMasterSuite(scene, mats, (bloomStrength) => {
   bloomPass.strength = bloomStrength * .31;
 });
 
-// --- CLICK-TO-WALK PULSING FLOOR RETICLE ---
+// --- CLICK-TO-WALK FLOOR RETICLE ---
 const reticleGroup = new THREE.Group();
 const outerRing = new THREE.Mesh(
   new THREE.RingGeometry(0.14, 0.19, 32),
@@ -220,6 +236,7 @@ function markDirty(rebakeShadows = false) {
 function goToView(viewId, duration = 1.1) {
   const v = world.views.find((x) => x.id === viewId);
   if (!v) return;
+  reticleGroup.visible = false;
   markDirty();
   activeViewId = v.id;
   walkGoal = null;
@@ -231,6 +248,7 @@ function goToView(viewId, duration = 1.1) {
   const startQuat = camera.quaternion.clone();
   const endPos = new THREE.Vector3(...v.pos);
   const endTarget = new THREE.Vector3(...v.target);
+  if(v.id==='room_wide' && camera.aspect<.9) endTarget.set(3.55,1.1,1.82);
   if(v.id==='onyx_wall' && camera.aspect<.9){
     endPos.set(.87,1.65,2.26);
     endTarget.set(4.45,1.64,2.26);
@@ -272,8 +290,10 @@ function raycastFloor(clientX, clientY) {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(world.walkableMeshes, false);
   if(mode==='walk' && hits.length){
-    const point=raycaster.ray.intersectBox(world.dresserBounds,new THREE.Vector3());
-    if(point && camera.position.distanceTo(point)<hits[0].distance) return null;
+    const point = new THREE.Vector3();
+    for (const bounds of world.furnitureBounds) {
+      if (raycaster.ray.intersectBox(bounds,point) && camera.position.distanceTo(point)<hits[0].distance) return null;
+    }
   }
   if (!hits.length) return null;
   if (hits[0].face && hits[0].face.normal.y < 0.5) return null;
@@ -336,6 +356,9 @@ dom.addEventListener('pointermove', (e) => {
   }
 });
 
+dom.addEventListener('pointercancel', () => { isDragging = false; markDirty(); });
+window.addEventListener('blur', () => { isDragging = false; keys.clear(); markDirty(); });
+
 dom.addEventListener('pointerup', (e) => {
   if (!isDragging) return;
   isDragging = false;
@@ -390,6 +413,7 @@ dom.addEventListener('wheel', (e) => {
     camera.position.addScaledVector(fwd, -e.deltaY * 0.0035);
     world.clampWalkPosition(camera.position);
   }
+  motionUntil = performance.now()+130;
   markDirty();
 }, { passive: false });
 
@@ -426,8 +450,8 @@ window.addEventListener('keydown', (e) => {
   if (k === 'f') toggleFullscreen();
   if (k === 'p') takeScreenshot();
   if (k === 'escape') closeHelp();
-  if (k >= '1' && k <= '9') {
-    const idx = parseInt(k, 10) - 1;
+  if (/^[0-9]$/.test(k)) {
+    const idx = k === '0' ? 9 : Number(k) - 1;
     if (world.views[idx]) {
       stopTour();
       goToView(world.views[idx].id);
@@ -603,6 +627,7 @@ function stopTour() {
 tourBtn.addEventListener('click', () => (tourRunning ? stopTour() : startTour()));
 
 function takeScreenshot() {
+  scene.userData.moving = false;
   composer.render();
   const a = document.createElement('a');
   a.download = `villa-512-onyx-wave-${activeViewId}.png`;
@@ -641,11 +666,12 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const pr = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2600000 / (w * h)));
-  const reframe = ['dresser','onyx_wall'].includes(activeViewId) && (camera.aspect<.9)!==(w/h<.9);
+  const reframe = ['dresser','onyx_wall','room_wide'].includes(activeViewId) && (camera.aspect<.9)!==(w/h<.9);
   camera.aspect = w / h;
   camera.fov=roomFov(camera.aspect);
   if(reframe) goToView(activeViewId,0);
   camera.updateProjectionMatrix();
+  resizeMotionTarget();
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
   composer.setPixelRatio(pr);
@@ -654,8 +680,8 @@ window.addEventListener('resize', () => {
   markDirty();
 });
 
-// Open on the Onyx Wave wall unless a view is requested.
-goToView('onyx_wall', 0);
+// Open on the complete bed setting unless a view is requested.
+goToView('room_wide', 0);
 document.getElementById('dresser-plant').onchange = e => {
   world.plant.visible = e.target.checked;
   markDirty(true);
@@ -679,7 +705,7 @@ if (parts.has('autoplay')) startTour();
 
 // --- ANIMATION LOOP ---
 let lastMs = performance.now();
-let elapsed = 0;
+let motionUntil = 0;
 
 function ease(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -689,14 +715,10 @@ function animate(now = performance.now()) {
   requestAnimationFrame(animate);
   const dt = Math.min((now - lastMs) / 1000, 0.05);
   lastMs = now;
-  elapsed += dt;
 
-  let active = needsRender || isDragging || reticleGroup.visible || Boolean(transition) || Boolean(walkGoal) || tourRunning;
 
-  if (reticleGroup.visible) {
-    const s = 1 + Math.sin(elapsed * 5) * 0.07;
-    reticleGroup.scale.set(s, 1, s);
-  }
+  let moving = Boolean(transition || walkGoal || (tourRunning && mode === 'orbit') ||
+    (isDragging && (needsRender || scene.userData.moving)) || now < motionUntil);
 
   if (transition) {
     transition.elapsed += dt;
@@ -735,7 +757,7 @@ function animate(now = performance.now()) {
       stopTour();
       camera.position.y = EYE_H + eyeOffset;
       world.clampWalkPosition(camera.position);
-      active = true;
+      moving = true;
     }
   } else if (mode === 'orbit' && !isDragging && tourRunning) {
     orbitTheta += dt * 0.25;
@@ -751,10 +773,12 @@ function animate(now = performance.now()) {
     }
   }
 
-  if (active) {
+  if (needsRender || moving || scene.userData.moving) {
+    scene.userData.moving = moving;
     needsRender = false;
     updateMinimapMarker();
-    composer.render();
+    if (moving) renderMotion();
+    else composer.render();
   }
 }
 

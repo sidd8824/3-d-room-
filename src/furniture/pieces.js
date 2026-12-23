@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// Keep the standalone product studio at full tessellation.
+const tour = import.meta.env?.ROOM_TOUR === true;
+
 // Two gently pinched cloth panels meet at a sewn perimeter.
 function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   const group=new THREE.Group();
@@ -8,7 +11,7 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   group.rotation.set(-lean,0,tilt);
   const edge=[];
   for(const side of [-1,1]){
-    const geo=new THREE.PlaneGeometry(2,2,64,44);
+    const geo=new THREE.PlaneGeometry(2,2,tour?32:64,tour?22:44);
     const p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
       const u=p.getX(i),v=p.getY(i),a=1-u*u,b=1-v*v;
@@ -20,22 +23,23 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
       const idx=geo.index.array;
       for(let i=0;i<idx.length;i+=3)[idx[i],idx[i+1]]=[idx[i+1],idx[i]];
     } else {
-      for(let i=0;i<64;i++)edge.push(new THREE.Vector3().fromBufferAttribute(p,i));
-      for(let i=0;i<44;i++)edge.push(new THREE.Vector3().fromBufferAttribute(p,65*i+64));
-      for(let i=64;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,65*44+i));
-      for(let i=44;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,65*i));
+      const {widthSegments:w,heightSegments:h}=geo.parameters;
+      for(let i=0;i<w;i++)edge.push(new THREE.Vector3().fromBufferAttribute(p,i));
+      for(let i=0;i<h;i++)edge.push(new THREE.Vector3().fromBufferAttribute(p,(w+1)*i+w));
+      for(let i=w;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,(w+1)*h+i));
+      for(let i=h;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,(w+1)*i));
     }
     geo.computeVertexNormals();
     group.add(new THREE.Mesh(geo,mat));
   }
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),240,.003,6,true),mat));
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?96:240,.003,tour?4:6,true),mat));
   g.add(group);
 }
 
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 function makeRoundedSlabGeo(w, h, d, r = 0.08) {
-  return new RoundedBoxGeometry(w, h, d, 8, Math.min(h/2, r));
+  return new RoundedBoxGeometry(w, h, d, tour?4:8, Math.min(h/2, r));
 }
 
 function addGoldRibbon(parent, pts, radius, mat, closed = false) {
@@ -65,7 +69,7 @@ function addFloralVase(parent, mats, x, y, z, scale = 1) {
   const vase=new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(48),64),mats.ceramicTaupe);
   g.add(vase);
   const stems=[],leaves=[],petals=[];
-  const bud=new THREE.SphereGeometry(1,8,6);
+  const bud=new THREE.SphereGeometry(1,tour?5:8,tour?3:6);
   for(let i=0;i<23;i++){
     const a=i*2.39996,r=.055+.2*((i*17)%23)/23;
     const base=new THREE.Vector3(.014*Math.cos(a),.145,.014*Math.sin(a));
@@ -152,7 +156,7 @@ export function buildWaveKingBed(mats) {
   // Sweep the crown and the padded flutes along cubic profiles.
   const profile=(a,b,c,d)=>new THREE.CubicBezierCurve(...[a,b,c,d].map(p=>new THREE.Vector2(...p)));
   function panel(left,right,z,puff,mat) {
-    const geo=new THREE.PlaneGeometry(1,1,56,42);
+    const geo=new THREE.PlaneGeometry(1,1,tour?26:56,tour?22:42);
     const pos=geo.attributes.position;
     for(let i=0;i<pos.count;i++){
       const u=pos.getX(i)+.5,v=pos.getY(i)+.5;
@@ -197,7 +201,7 @@ export function buildWaveKingBed(mats) {
   const path = new THREE.CatmullRomCurve3([
     [-1.161,.102],[-1.07,.43],[-.989,.621],[-.85,.674],[.05,.68],[.86,.677],[.979,.599]
   ].map(([x,y])=>new THREE.Vector3(x,y,0)));
-  const blanket = new THREE.PlaneGeometry(1,1,120,60);
+  const blanket = new THREE.PlaneGeometry(1,1,tour?66:120,tour?32:60);
   const pos = blanket.attributes.position;
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)+.5, v=pos.getY(i);
@@ -276,7 +280,7 @@ export function buildLoopNightstandWithLamp(mats, mirror = false) {
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), mats.warmBulb);
   bulb.position.set(lampX, 0.74, -0.02);
   g.add(bulb);
-  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.133, 72, 48), mats.amberGlass);
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.133, tour?32:72, tour?20:48), mats.amberGlass);
   globe.position.set(lampX, 0.768, -0.02);
   g.add(globe);
 

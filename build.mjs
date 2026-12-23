@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import * as esbuild from 'esbuild';
 import fs from 'fs';
 import path from 'path';
@@ -10,7 +11,16 @@ const outPublic = path.join(outPublicDir, 'index.html');
 const result = await esbuild.build({
   entryPoints: [path.join(root, 'src/main.js')],
   bundle: true,
-  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.hdr': 'dataurl' },
+  define: { 'import.meta.env.ROOM_TOUR': 'true' },
+  plugins: [{
+    name: 'pack-geometry',
+    setup(build) {
+      build.onLoad({filter: /architecture[.]glb$/}, ({path}) => ({
+        contents: gzipSync(fs.readFileSync(path), {level: 9}), loader: 'binary',
+      }));
+    },
+  }],
+  loader: { '.glb': 'binary', '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.hdr': 'dataurl' },
   minify: true,
   format: 'esm',
   write: false,
