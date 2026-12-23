@@ -88,7 +88,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xebe4da);
 scene.environment = await loadVillaEnvironment(renderer);
 scene.environmentRotation.y = Math.PI * 0.65;
-scene.environmentIntensity = 0.62;
+scene.environmentIntensity = 0.42;
 
 // Preserve enough horizontal field of view to see both pendants on a phone.
 function roomFov(aspect) {

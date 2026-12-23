@@ -1,3 +1,4 @@
+import settled from './runner.json';
 import * as THREE from 'three';
 
 const { abs, exp, sin, cos, PI } = Math;
@@ -19,7 +20,9 @@ function duvetPoint(u, v) {
   const foot = .012*sin(12*x+3*z)+.009*sin(23*x+sin(7*x))+.005*cos(37*x-5*z);
   const corner = sin(14*Math.atan2(dz,dx)+length*7)*.037;
   const ripple = edge*(nx*nx*pleat + nz*nz*foot + abs(nx*nz)*corner*2);
-  const reach = .168*sin(bend)+.17*fall+ripple;
+  // Drape past the rounded platform where the side and foot folds meet.
+  const cornerEase = ease(length,.25,.43)*abs(nx*nz)*2;
+  const reach = .168*sin(bend)+.17*fall+ripple+.128*cornerEase;
   const loft = ease(z,-.52,-.08);
   const wave = .008*sin(9*x+6*z)+.005*cos(17*z-7*x)+.003*sin(28*x+13*z);
   const crease = .013*puff((z-.73+.14*x+.065*sin(5*x))/.047)
@@ -29,21 +32,11 @@ function duvetPoint(u, v) {
   return new THREE.Vector3(x+nx*(reach-length),y,z+nz*(reach-length));
 }
 
-// The knitted runner follows the same bends as the duvet, with a deeper
-// overhang on the window side and a doubled-back hem at the head.
+// Baked cloth positions, 87 columns by 37 rows. The trim samples the same edge.
 function runnerPoint(u,v) {
-  const x = -1.568+2.891*u;
-  const z = .042+.559*v+.022*sin(4*x+.9)+.013*sin(8*x+v)+.044*x;
-  const side = Math.sign(x), over = Math.max(0,abs(x)-1.26);
-  const p = duvetPoint(.5+THREE.MathUtils.clamp(x,-1.26,1.26)/2.52,(z+.91)/2.145);
-  const bend = ease(abs(x),.845,1.08);
-  const folds = .013*sin(v*16+1.9*x)+.006*cos(33*v+2*x)+.004*sin(48*v-4*x);
-  const hem = .032*puff((v-.1)/.074)+.012*puff((v-.93)/.05);
-  const thickness = .024+folds*.79+hem;
-  p.x += side*(bend*thickness+over*(.14+.065*sin(21*v)));
-  p.y += (1-bend)*thickness-over*.91+.009*sin(18*v)*bend;
-  p.z += .017*sin(21*v)*over;
-  return p;
+  const [x,y,z]=settled[Math.round(v*36)*87+Math.round(u*86)];
+  const clearance = Math.sign(x)*Math.max(0,1078-Math.abs(x))*ease(500-y,0,170);
+  return new THREE.Vector3((x+clearance)/1000,y/1000+.004,z/1000);
 }
 
 function sheet(group,material,point,width,height,hem) {
@@ -67,7 +60,9 @@ function sheet(group,material,point,width,height,hem) {
   geometry.setAttribute('color',shading);
   cloth.vertexColors = true;
   geometry.computeVertexNormals();
-  group.add(new THREE.Mesh(geometry,cloth));
+  const sheetMesh = new THREE.Mesh(geometry,cloth);
+  sheetMesh.userData.bounce = point===duvetPoint ? 'duvet' : 'runner';
+  group.add(sheetMesh);
   // A rolled binding gives the fabric a visible edge even at eye level.
   const edge=[];
   for(let i=0;i<width;i++) edge.push(point(i/width,0));

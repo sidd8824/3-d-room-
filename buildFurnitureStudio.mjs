@@ -8,10 +8,11 @@ const outHtml = path.join(root, 'furniture-studio.html');
 const result = await esbuild.build({
   entryPoints: [path.join(root, 'src/furniture/studioMain.js')],
   bundle: true,
+  loader: { '.jpg': 'dataurl' },
   minify: true,
   format: 'esm',
   write: false,
-  target: ['es2020'],
+  target: ['es2022'],
 });
 
 const js = result.outputFiles[0].text;

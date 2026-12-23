@@ -1,3 +1,4 @@
+import { installBounce } from '../daylight.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FURNITURE_CATALOG, buildSculpturalVanity, buildCurvedVanityStool } from './pieces.js';
@@ -25,13 +26,14 @@ function batch(root) {
   }
 }
 
-export function furnishRoom(parent, materials) {
+export function furnishRoom(parent, materials, floor, rug) {
   // Thin tinted glass avoids a second scene-wide refraction pass per camera.
   materials.amberGlass = new THREE.MeshStandardMaterial({
     color:0xefbe83, metalness:.36, roughness:.15, transparent:true,
     opacity:.45, depthWrite:false, envMapIntensity:1.5,
   });
   const ensemble = FURNITURE_CATALOG.find(piece => piece.id === '23-bedside-ensemble').build(materials);
+  const setBounce = installBounce(ensemble, floor, rug);
   for (const part of ensemble.children) batch(part);
   ensemble.rotation.y = -Math.PI / 2;
   ensemble.position.set(3.15,.017,2.26);
@@ -43,4 +45,5 @@ export function furnishRoom(parent, materials) {
   vanity.position.set(.347,.003,4.914);
   stool.position.set(.985,.005,4.658);
   parent.add(ensemble, vanity, stool);
+  return setBounce;
 }

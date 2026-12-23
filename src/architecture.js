@@ -51,4 +51,5 @@ export function installArchitecture(suite, ceiling, mats) {
     const parent = ['Chandelier','Ceiling'].includes(part) ? ceiling : suite;
     parent.add(mesh.clone());
   }
+  return finishes.Rug;
 }

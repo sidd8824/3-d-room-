@@ -1,4 +1,4 @@
-import veneer from './walnut.jpg';
+import {cotton,wool,veneer} from '../scans.js';
 import * as THREE from 'three';
 
 function makeCanvas(w, h) {
@@ -30,33 +30,10 @@ function toTex(canvas, rx = 1, ry = 1, srgb = true) {
   return t;
 }
 
-const grain=await new THREE.TextureLoader().loadAsync(veneer);
-grain.colorSpace=THREE.SRGBColorSpace;
-grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
-grain.anisotropy=8;
-
-// Vary thread thickness and fibre colour without introducing a uniform grid.
-function weave(canvas,seed) {
-  const ctx=canvas.getContext('2d');
-  const {width:w,height:h}=canvas;
-  const pixels=ctx.getImageData(0,0,w,h);
-  const random=mulberry32(seed);
-  const warp=Array.from({length:w},()=>6*(random()-.5));
-  for(let y=0;y<h;y++){
-    const weft=7*(random()-.5);
-    for(let x=0;x<w;x++){
-      const tone=weft+warp[x]+(random()-.5)*19;
-      const i=4*(y*w+x);
-      for(let k=0;k<3;k++)pixels.data[i+k]+=tone;
-    }
-  }
-  ctx.putImageData(pixels,0,0);
-}
-
 export function createFurnitureMaterials() {
   // Poly Haven, Black Walnut Veneer 02 (CC0), photographed by the Poly Haven team.
   const walnut = new THREE.MeshStandardMaterial({
-    map: grain, color:0x693f32, roughness:.35, metalness:0,
+    ...veneer, color:0x966d57, normalScale:new THREE.Vector2(.32,.32), roughness:.83, metalness:0,
   });
 
   // 2. Soft Cream / Champagne Nappa Leather (fine pebbled sheen)
@@ -89,50 +66,17 @@ export function createFurnitureMaterials() {
     metalness: 0.03,
   });
 
-  // 3. Soft Champagne Linen Bedding & Taupe Ribbed Throw
-  const linCol = makeCanvas(512, 512);
-  {
-    const ctx = linCol.getContext('2d');
-    ctx.fillStyle = '#f1eade';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 512; i += 4) {
-      ctx.fillStyle = i % 8 === 0 ? 'rgba(130,112,92,0.09)' : 'rgba(255,252,248,0.08)';
-      ctx.fillRect(0, i, 512, 2);
-      ctx.fillRect(i, 0, 2, 512);
-    }
-  }
-  weave(linCol,512);
   const beddingLinen = new THREE.MeshStandardMaterial({
-    map: toTex(linCol, 5, 5, true),
-    bumpMap: toTex(linCol, 5, 5, false),
-    bumpScale: 0.002,
-    roughness: 0.88,
+    ...cotton,color:0xfff9ec,normalScale:new THREE.Vector2(.42,.42),roughness:1,
   });
-
-  const throwCol = makeCanvas(512, 512);
-  {
-    const ctx = throwCol.getContext('2d');
-    ctx.fillStyle = '#b69a80';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let x = 0; x < 512; x += 8) {
-      ctx.fillStyle = 'rgba(92,76,60,0.16)';
-      ctx.fillRect(x, 0, 3, 512);
-      ctx.fillStyle = 'rgba(255,250,242,0.14)';
-      ctx.fillRect(x + 3, 0, 2, 512);
-    }
-  }
-  weave(throwCol,591);
   const ribbedThrow = new THREE.MeshStandardMaterial({
-    map: toTex(throwCol, 4, 4, true),
-    bumpMap: toTex(throwCol, 4, 4, false),
-    bumpScale: 0.002,
-    roughness: 0.92,
+    ...wool,color:0xab9482,normalScale:new THREE.Vector2(.64,.64),roughness:1,
   });
 
   // 4. Brushed Champagne Gold Metallic Ribbon Trim (hero accent on every piece!)
   const brushedGold = new THREE.MeshStandardMaterial({
     color: 0xddb989,
-    roughness: 0.22,
+    roughness: 0.32,
     metalness: 0.9,
   });
 

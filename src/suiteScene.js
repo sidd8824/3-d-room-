@@ -95,11 +95,11 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   // Soft morning sunlight streaming diagonally through North black-framed window
   const sun = new THREE.DirectionalLight(0xffe9c6, 1.5);
-  sun.position.set(7.0, 5.55, -5.8);
-  sun.target.position.set(1.2, 0.4, 2.7);
+  sun.position.set(-1.52, 6.03, -5.74);
+  sun.target.position.set(2.56, .99, 2.26);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 10;
+  sun.shadow.radius = 5;
   sun.shadow.camera.near = 0.5;
   sun.shadow.camera.far = 22;
   sun.shadow.camera.left = -5.5;
@@ -144,8 +144,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   // --- GARDEN VIEW BACKDROPS (hidden in Dollhouse 3D cutaway mode) ---
   const backdropGroup = new THREE.Group();
-  const northGarden = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 4.1), mats.gardenMat);
-  northGarden.position.set(2.05, 1.82, -1.65);
+  const northGarden = new THREE.Mesh(new THREE.PlaneGeometry(18, 10.1), mats.gardenMat);
+  northGarden.position.set(2.2, 1.07, -4.65);
   backdropGroup.add(northGarden);
   const eastGarden = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 3.8), mats.gardenMat);
   eastGarden.rotation.y = -Math.PI / 2;
@@ -189,7 +189,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 2.86, CEIL_H - 2.84, T, mats.wallPlasterMat, 2.04, 2.84 + (CEIL_H - 2.84) * 0.5, -0.1);
   addBox(suite, 5.12, CEIL_H, T, mats.wallPlasterMat, 6.02, CEIL_H * 0.5, -0.1);
 
-  installArchitecture(suite, ceilingGroup, mats);
+  const rug = installArchitecture(suite, ceilingGroup, mats);
   addBox(suite, 2.82, 2.2, 0.016, mats.showerGlassMat, 2.04, 1.7, -0.05, false);
 
   // EAST OUTER WALL (X = 8.48, Z: 0..6.10) with Bathroom Window (Z: 1.55..2.35, Y: 1.10..2.55)
@@ -262,9 +262,9 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   // Centre the dresser between the west sconces. The back clears all three wall finishes.
   const furniture = createFurnitureMaterials();
-  furniture.walnut.roughness=.43;
+  furniture.walnut.roughness=.84;
   furniture.walnut.envMapIntensity=.55;
-  furnishRoom(suite, furniture);
+  const setBounce = furnishRoom(suite, furniture, mats.bedroomFloorMat, rug);
   const dresser = buildWaveDresserWithMirror(furniture);
   dresser.rotation.y = Math.PI / 2;
   dresser.position.set(.37, 0, Z_CENTER);
@@ -554,11 +554,11 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   const lightingMoods = {
     day: {
-      sunInt: 1.68, sunColor: 0xfff1d9,
-      winInt: 2.8, winColor: 0xf7f9ff, daylight: 1.0,
-      hemiInt: 0.48, hemiColor: 0xfff4e2,
+      sunInt: 3.25, sunColor: 0xfff2de,
+      winInt: 2.85, winColor: 0xeaf3ff, daylight: 1.0,
+      hemiInt: 0.4, hemiColor: 0xf3f7ff,
       ambInt: 0.06, bg: 0xebe4da,
-      interiorBoost: 1.0, emissiveBoost: 1.0, bloom: 0.28,
+      interiorBoost: 0.42, emissiveBoost: 0.58, bloom: 0.17,
     },
     golden: {
       sunInt: 1.15, sunColor: 0xffb05c,
@@ -611,6 +611,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     furniture.warmBulb.color.setHex(circuits.pendants.on ? 0xffe4a9 : 0x655344);
     mats.setPendantEmissive(circuits.pendants.on, m.emissiveBoost);
     mats.setCoveEmissive(circuits.coves.on, m.emissiveBoost);
+    setBounce(m.daylight);
     mats.setWindowDaylight(m.daylight);
 
     if (onMoodBloom) onMoodBloom(m.bloom);

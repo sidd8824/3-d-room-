@@ -1,9 +1,8 @@
+import { veneer as walnutPBR, oak as oakPBR } from './scans.js';
 import floorContactUrl from './textures/floor-contact.png';
 import * as THREE from 'three';
 import onyxWaveUrl from './textures/onyx-wave.jpg';
 import carvedWalnutUrl from './textures/carved-walnut.jpg';
-import walnutWoodUrl from './textures/walnut-wood.jpg';
-import oakFloorUrl from './textures/oak-floor.jpg';
 import gardenViewUrl from './textures/garden-view.jpg';
 import linenDrapeUrl from './textures/linen-drape.jpg';
 import calacattaMarbleUrl from './textures/calacatta-marble.jpg';
@@ -166,8 +165,6 @@ export async function createSuiteMaterials(maxAniso = 8) {
   const [
     onyxImg,
     carvedImg,
-    walnutImg,
-    oakImg,
     gardenImg,
     linenImg,
     marbleImg,
@@ -175,8 +172,6 @@ export async function createSuiteMaterials(maxAniso = 8) {
   ] = await Promise.all([
     loadImage(onyxWaveUrl),
     loadImage(carvedWalnutUrl),
-    loadImage(walnutWoodUrl),
-    loadImage(oakFloorUrl),
     loadImage(gardenViewUrl),
     loadImage(linenDrapeUrl),
     loadImage(calacattaMarbleUrl),
@@ -227,15 +222,6 @@ export async function createSuiteMaterials(maxAniso = 8) {
   });
 
   // 2. RICH DARK CHOCOLATE WALNUT VENEER (Fluted 3D Reeds, Doors, Built-in Wardrobes)
-  const walnutPBR = derivePBRMaps(walnutImg, {
-    maxDim: 512,
-    normalStrength: 2.0,
-    roughMin: 0.26,
-    roughMax: 0.48,
-    rx: 1,
-    ry: 2,
-    maxAniso,
-  });
   const darkWalnutMat = new THREE.MeshStandardMaterial({
     map: walnutPBR.map,
     normalMap: walnutPBR.normalMap,
@@ -243,7 +229,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     roughnessMap: walnutPBR.roughnessMap,
     roughness: 0.94,
     metalness: 0.04,
-    color: 0xf6d2aa, // Rich deep dark espresso-walnut matching reference photo!
+    color: 0xb49b89,
     envMapIntensity: 0.78,
   });
 
@@ -254,7 +240,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     roughnessMap: walnutPBR.roughnessMap,
     roughness: 0.9,
     metalness: 0.05,
-    color: 0xa48066,
+    color: 0xb09483,
     envMapIntensity: 0.85,
   });
 
@@ -284,15 +270,6 @@ export async function createSuiteMaterials(maxAniso = 8) {
   });
 
   // 4. EUROPEAN WARM HONEY-OAK WIDE-PLANK FLOORING + HERRINGBONE + CALACATTA MARBLE
-  const oakPBR = derivePBRMaps(oakImg, {
-    maxDim: 640,
-    normalStrength: 1.7,
-    roughMin: 0.28,
-    roughMax: 0.48,
-    rx: 2.2,
-    ry: 3.0,
-    maxAniso,
-  });
 
   const herrC = makeCanvas(1024, 1024);
   {

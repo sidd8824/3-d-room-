@@ -3,8 +3,7 @@ import bpy as b
 import numpy as np
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-scene_file=Path(__file__).resolve().parents[2]/'Onyx-Blender/Villa-512.blend'
-if not scene_file.exists():scene_file=Path(__file__).with_name('Villa-512.blend')
+scene_file=Path(__file__).with_name('Villa-512.blend')
 b.ops.wm.open_mainfile(filepath=str(scene_file))
 s=b.context.scene
 s.cycles.samples=2

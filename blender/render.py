@@ -1,8 +1,8 @@
 import bpy as b,sys,os
 from pathlib import Path
-folder=Path(__file__).resolve().parents[2]/'Onyx-Blender'
-scene_file=Path(__file__).resolve().parents[2]/'Onyx-Blender/Villa-512.blend'
-if not scene_file.exists():scene_file=Path(__file__).with_name('Villa-512.blend')
+folder=Path(__file__).resolve().parents[2]/'Daylight-Suite'
+folder.mkdir(exist_ok=True)
+scene_file=Path(__file__).with_name('Villa-512.blend')
 b.ops.wm.open_mainfile(filepath=str(scene_file))
 s=b.context.scene
 if os.getenv('GPU'):
