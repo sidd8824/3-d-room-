@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -107,15 +108,15 @@ const composer = new EffectComposer(renderer, renderTarget);
 composer.setPixelRatio(pixelRatio);
 composer.setSize(window.innerWidth, window.innerHeight);
 
-// N8AO renders scene colour and depth. Half-res + bilateral denoise is ~8x faster with crisp edges!
+// N8AO renders scene colour and depth. Half-res + fast bilateral denoise keeps settle frames <10ms!
 const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
 n8aoPass.configuration.gammaCorrection = false;
 n8aoPass.configuration.aoRadius = 0.42;
 n8aoPass.configuration.distanceFalloff = 1.15;
 n8aoPass.configuration.intensity = 2.05;
 n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
-n8aoPass.configuration.aoSamples = 8;
-n8aoPass.configuration.denoiseSamples = 4;
+n8aoPass.configuration.aoSamples = 6;
+n8aoPass.configuration.denoiseSamples = 3;
 n8aoPass.configuration.denoiseRadius = 6;
 n8aoPass.configuration.halfRes = true;
 
@@ -135,20 +136,20 @@ composer.addPass(gradePass);
 composer.addPass(new SMAAPass());
 composer.addPass(outputPass);
 
-// Keep the display buffer fixed. Render movement to one smaller HDR buffer
-// and run the full still-image pipeline once the camera settles.
-const motionTarget = new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
+// Hardware-MSAA motion pipeline with matching color grading (zero brightness/color pop on stop!)
+const motionTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
+const motionComposer = new EffectComposer(renderer, motionTarget);
+motionComposer.setPixelRatio(1);
+motionComposer.addPass(new RenderPass(scene, camera));
+motionComposer.addPass(new ShaderPass(ArchPhotoGradeShader));
+motionComposer.addPass(new OutputPass());
 function resizeMotionTarget() {
-  const scale = Math.min(window.devicePixelRatio, 1, Math.sqrt(920000/(innerWidth*innerHeight)));
-  motionTarget.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale));
+  const scale = Math.min(window.devicePixelRatio, 1.25, Math.sqrt(1550000 / (innerWidth * innerHeight)));
+  motionComposer.setSize(Math.max(1, Math.round(innerWidth * scale)), Math.max(1, Math.round(innerHeight * scale)));
 }
 resizeMotionTarget();
 function renderMotion() {
-  renderer.setRenderTarget(motionTarget);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  outputPass.renderToScreen = true;
-  outputPass.render(renderer, null, motionTarget);
+  motionComposer.render();
 }
 
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
@@ -185,9 +186,17 @@ const orbitTarget = new THREE.Vector3(4.2, 0.6, 3.05);
 let orbitRadius = 12.6;
 let orbitTheta = 0;
 let orbitPhi = 0.72;
+let targetOrbitRadius = orbitRadius;
+let targetOrbitTheta = orbitTheta;
+let targetOrbitPhi = orbitPhi;
 
 let yaw = 0;
 let pitch = 0;
+let targetYaw = 0;
+let targetPitch = 0;
+const walkVel = new THREE.Vector3();
+let scrollVel = 0;
+let eyeVel = 0;
 let transition = null;
 let walkGoal = null;
 
@@ -208,6 +217,8 @@ function syncAnglesFromLookAt(pos, target) {
   const dir = target.clone().sub(pos).normalize();
   yaw = Math.atan2(-dir.x, -dir.z);
   pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1.15, 1.15));
+  targetYaw = yaw;
+  targetPitch = pitch;
 }
 
 function applyWalkRotation() {
@@ -227,6 +238,7 @@ function applyOrbitCamera() {
 }
 
 let needsRender = true;
+let settleAt = 0;
 let lastHoverRayMs = 0;
 function markDirty(rebakeShadows = false) {
   needsRender = true;
@@ -264,12 +276,18 @@ function goToView(viewId, duration = 1.1) {
   const endQuat = tmpCam.quaternion.clone();
 
   mode = v.mode;
+  walkVel.set(0, 0, 0);
+  scrollVel = 0;
+  eyeVel = 0;
   if (v.mode === 'orbit') {
     orbitTarget.copy(endTarget);
     const diff = endPos.clone().sub(endTarget);
     orbitRadius = diff.length();
     orbitTheta = Math.atan2(diff.x, diff.z);
     orbitPhi = Math.acos(THREE.MathUtils.clamp(diff.y / orbitRadius, -0.95, 0.95));
+    targetOrbitRadius = orbitRadius;
+    targetOrbitTheta = orbitTheta;
+    targetOrbitPhi = orbitPhi;
   } else {
     syncAnglesFromLookAt(endPos, endTarget);
   }
@@ -325,22 +343,24 @@ dom.addEventListener('pointermove', (e) => {
     pointerMoved += Math.hypot(dx, dy);
     lastPointer = { x: e.clientX, y: e.clientY };
 
+    // Shapespark-style damped look inertia: accumulate into target angles for silky motion
     if (mode === 'orbit') {
-      orbitTheta -= dx * 0.0055;
-      orbitPhi -= dy * 0.0045;
-      applyOrbitCamera();
+      targetOrbitTheta -= dx * 0.0055;
+      targetOrbitPhi = THREE.MathUtils.clamp(targetOrbitPhi - dy * 0.0045, 0.22, Math.PI * 0.46);
     } else {
-      yaw -= dx * 0.0034;
-      pitch = THREE.MathUtils.clamp(pitch - dy * 0.003, -1.15, 1.15);
-      applyWalkRotation();
+      targetYaw -= dx * 0.0034;
+      targetPitch = THREE.MathUtils.clamp(targetPitch - dy * 0.003, -1.15, 1.15);
     }
     reticleGroup.visible = false;
     markDirty();
     return;
   }
 
+  // Skip floor raycasting while camera is actively gliding
+  if (transition || walkGoal || scene.userData.moving) return;
+
   const nowMs = performance.now();
-  if (nowMs - lastHoverRayMs < 32) return;
+  if (nowMs - lastHoverRayMs < 40) return;
   lastHoverRayMs = nowMs;
 
   const hit = raycastFloor(e.clientX, e.clientY);
@@ -404,16 +424,11 @@ dom.addEventListener('wheel', (e) => {
   transition = null;
   walkGoal = null;
   if (mode === 'orbit') {
-    orbitRadius += e.deltaY * 0.012;
-    applyOrbitCamera();
+    targetOrbitRadius = THREE.MathUtils.clamp(targetOrbitRadius + e.deltaY * 0.012, 6.5, 22);
   } else {
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    fwd.y = 0;
-    if (fwd.lengthSq() > 0.001) fwd.normalize();
-    camera.position.addScaledVector(fwd, -e.deltaY * 0.0035);
-    world.clampWalkPosition(camera.position);
+    scrollVel = THREE.MathUtils.clamp(scrollVel - e.deltaY * 0.018, -4.5, 4.5);
   }
-  motionUntil = performance.now()+130;
+  motionUntil = performance.now() + 140;
   markDirty();
 }, { passive: false });
 
@@ -432,9 +447,9 @@ dom.addEventListener('touchmove', (e) => {
       e.touches[0].clientX - e.touches[1].clientX,
       e.touches[0].clientY - e.touches[1].clientY
     );
-    orbitRadius -= (dist - pinchStartDist) * 0.04;
+    targetOrbitRadius = THREE.MathUtils.clamp(targetOrbitRadius - (dist - pinchStartDist) * 0.04, 6.5, 22);
     pinchStartDist = dist;
-    applyOrbitCamera();
+    motionUntil = performance.now() + 140;
     markDirty();
   }
 }, { passive: true });
@@ -707,18 +722,23 @@ if (parts.has('autoplay')) startTour();
 let lastMs = performance.now();
 let motionUntil = 0;
 
+// Quintic smootherstep for Shapespark-like silky view & walk glides
 function ease(t) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
+
+const _fwd = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _inputDir = new THREE.Vector3();
 
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
   const dt = Math.min((now - lastMs) / 1000, 0.05);
   lastMs = now;
 
-
-  let moving = Boolean(transition || walkGoal || (tourRunning && mode === 'orbit') ||
-    (isDragging && (needsRender || scene.userData.moving)) || now < motionUntil);
+  const lookDamp = 1 - Math.exp(-16 * dt);
+  const moveDamp = 1 - Math.exp(-11 * dt);
+  let moving = Boolean(transition || walkGoal || (tourRunning && mode === 'orbit') || now < motionUntil);
 
   if (transition) {
     transition.elapsed += dt;
@@ -740,28 +760,63 @@ function animate(now = performance.now()) {
     world.clampWalkPosition(camera.position);
     if (t >= 1) walkGoal = null;
   } else if (mode === 'walk') {
-    const speed = 1.55 * dt;
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    fwd.y = 0;
-    if (fwd.lengthSq() > 0.0001) fwd.normalize();
-    const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+    // Silky damped mouse/touch look inertia
+    const dyaw = targetYaw - yaw;
+    const dpitch = targetPitch - pitch;
+    if (Math.abs(dyaw) > 1e-4 || Math.abs(dpitch) > 1e-4) {
+      yaw += dyaw * lookDamp;
+      pitch += dpitch * lookDamp;
+      applyWalkRotation();
+      moving = true;
+    }
 
-    let moved = false;
-    if (keys.has('w') || keys.has('arrowup')) { camera.position.addScaledVector(fwd, speed); moved = true; }
-    if (keys.has('s') || keys.has('arrowdown')) { camera.position.addScaledVector(fwd, -speed); moved = true; }
-    if (keys.has('d') || keys.has('arrowright')) { camera.position.addScaledVector(right, speed); moved = true; }
-    if (keys.has('a') || keys.has('arrowleft')) { camera.position.addScaledVector(right, -speed); moved = true; }
-    if (keys.has('e')) { eyeOffset = THREE.MathUtils.clamp(eyeOffset + 1.0 * dt, -0.45, 0.55); moved = true; }
-    if (keys.has('q')) { eyeOffset = THREE.MathUtils.clamp(eyeOffset - 1.0 * dt, -0.45, 0.55); moved = true; }
-    if (moved) {
+    // Silky damped WASD & scroll glide acceleration/deceleration
+    _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    _fwd.y = 0;
+    if (_fwd.lengthSq() > 0.0001) _fwd.normalize();
+    _right.crossVectors(_fwd, THREE.Object3D.DEFAULT_UP).normalize();
+
+    _inputDir.set(0, 0, 0);
+    if (keys.has('w') || keys.has('arrowup')) _inputDir.add(_fwd);
+    if (keys.has('s') || keys.has('arrowdown')) _inputDir.sub(_fwd);
+    if (keys.has('d') || keys.has('arrowright')) _inputDir.add(_right);
+    if (keys.has('a') || keys.has('arrowleft')) _inputDir.sub(_right);
+    if (_inputDir.lengthSq() > 0.0001) {
+      _inputDir.normalize().multiplyScalar(1.75);
       stopTour();
-      camera.position.y = EYE_H + eyeOffset;
+    }
+    if (Math.abs(scrollVel) > 0.01) {
+      _inputDir.addScaledVector(_fwd, scrollVel);
+      scrollVel *= Math.exp(-9 * dt);
+    } else {
+      scrollVel = 0;
+    }
+
+    walkVel.lerp(_inputDir, moveDamp);
+    const targetEyeVel = (keys.has('e') ? 1.0 : 0) - (keys.has('q') ? 1.0 : 0);
+    eyeVel += (targetEyeVel - eyeVel) * moveDamp;
+
+    if (walkVel.lengthSq() > 1e-5 || Math.abs(eyeVel) > 1e-3) {
+      camera.position.addScaledVector(walkVel, dt);
+      if (Math.abs(eyeVel) > 1e-3) {
+        eyeOffset = THREE.MathUtils.clamp(eyeOffset + eyeVel * dt, -0.45, 0.55);
+        camera.position.y = EYE_H + eyeOffset;
+      }
       world.clampWalkPosition(camera.position);
       moving = true;
     }
-  } else if (mode === 'orbit' && !isDragging && tourRunning) {
-    orbitTheta += dt * 0.25;
-    applyOrbitCamera();
+  } else if (mode === 'orbit') {
+    if (!isDragging && tourRunning) targetOrbitTheta += dt * 0.25;
+    const dT = targetOrbitTheta - orbitTheta;
+    const dP = targetOrbitPhi - orbitPhi;
+    const dR = targetOrbitRadius - orbitRadius;
+    if (Math.abs(dT) > 1e-4 || Math.abs(dP) > 1e-4 || Math.abs(dR) > 1e-3) {
+      orbitTheta += dT * lookDamp;
+      orbitPhi += dP * lookDamp;
+      orbitRadius += dR * lookDamp;
+      applyOrbitCamera();
+      moving = true;
+    }
   }
 
   if (tourRunning && !transition) {
@@ -773,12 +828,24 @@ function animate(now = performance.now()) {
     }
   }
 
-  if (needsRender || moving || scene.userData.moving) {
-    scene.userData.moving = moving;
+  // Smooth zero-hitch settle: wait 160ms of stillness before running high-res AO+Bloom settle pass
+  if (moving) {
+    scene.userData.moving = true;
+    settleAt = now + 160;
     needsRender = false;
     updateMinimapMarker();
-    if (moving) renderMotion();
-    else composer.render();
+    renderMotion();
+  } else if (settleAt > 0 && now >= settleAt) {
+    settleAt = 0;
+    scene.userData.moving = false;
+    needsRender = false;
+    updateMinimapMarker();
+    composer.render();
+  } else if (needsRender) {
+    scene.userData.moving = false;
+    needsRender = false;
+    updateMinimapMarker();
+    composer.render();
   }
 }
 

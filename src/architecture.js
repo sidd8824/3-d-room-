@@ -46,7 +46,7 @@ export function installArchitecture(suite, ceiling, mats) {
     const key = mesh.userData.finish;
     mesh.material = finishes[key];
     if (!mesh.material) throw new Error('Missing finish for ' + mesh.name);
-    mesh.castShadow = !mesh.material.transparent && !['Glow','Linear','Crystal','Lamp'].includes(key);
+    mesh.castShadow = !mesh.material.transparent && !['Glow','Linear','Crystal','Lamp','Satin','Gold','Stone','Joinery','Carving'].includes(key);
     mesh.receiveShadow = true;
     const parent = ['Chandelier','Ceiling'].includes(part) ? ceiling : suite;
     parent.add(mesh.clone());
