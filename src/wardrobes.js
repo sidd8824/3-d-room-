@@ -145,7 +145,7 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     batch(contents);
   }
   // Stand each case on its wheels with the narrow, handled edge facing the aisle.
-  const luggageShelf=.99, linenShelf=1.78;
+  const linenShelf=1.78;
   function luggage(inside) {
     const trim=new THREE.MeshStandardMaterial({color:0x302923,roughness:.52});
     // Outside measurements in metres include the ribs, handles and wheels.
@@ -177,13 +177,9 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     }
     // Large, medium and cabin envelopes based on Away Classic exterior sizes.
     const large=[.318,.737,.521], medium=[.275,.661,.470], cabin=[.232,.559,.366];
-    const upper=luggageShelf+.012;
     suitcase(-.365,.138,...large,0x39515a);
     suitcase(.044,.138,...medium,0xd3b28c);
     suitcase(.399,.138,...cabin,0x793e30);
-    suitcase(-.366,upper,...medium,0x725744);
-    suitcase(.014,upper,...cabin,0x354356);
-    suitcase(.379,upper,...cabin,0xcab99c);
   }
   // Built-in matte charcoal steel villa safe filling the full lower compartment.
   // Uses the Blender-modeled GLB when available; falls back to lightweight geometry for Node tests.
@@ -250,11 +246,9 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     if(!longHang) stack(contents,-.12,2.363,3,index);
     if(luggageBay) {
       // No centre stile or front lip to obstruct rolling cases out of the bay.
-      for(const y of [luggageShelf,linenShelf]) {
-        shelf(y);
-        box(inside,gold,0,y,-.014,width-.044,.006,.002);
-        box(inside,mats.warmCoveGlow,0,y-.017,-.054,width-.10,.01,.012);
-      }
+      shelf(linenShelf);
+      box(inside,gold,0,linenShelf,-.014,width-.044,.006,.002);
+      box(inside,mats.warmCoveGlow,0,linenShelf-.017,-.054,width-.10,.01,.012);
       luggage(inside);
       stack(contents,-.21,linenShelf+.012,4,index);
       stack(contents,.12,linenShelf+.012,3,index+1);

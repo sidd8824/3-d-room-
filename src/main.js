@@ -381,7 +381,7 @@ function syncStorage() {
     const width=Math.round((bay.width-(drawer ? .108 : .04))*100);
     const depth=drawer?44:54;
     label.textContent=bay.luggageBay
-      ? 'Luggage · '+width+' × 54 cm · Lower 84 cm high · Upper 77 cm high'
+      ? 'Luggage · '+width+' × 54 cm · 163 cm high'
       : bay.longHang && !drawer
       ? 'Wardrobe '+(bay.index+1)+' · Long hang (173 cm) · '+(bay.safeBay?'Built-in safe':'3 drawers')
       : (drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';

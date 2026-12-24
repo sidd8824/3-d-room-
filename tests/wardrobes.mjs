@@ -45,13 +45,16 @@ for(let i=1;i<7;i++){
    assert.equal(bay.drawers.length,0);
    cabinets.toggleDrawer(1);assert.equal(bay.drawer,null);
    const cases=bay.inside.children.filter(c=>c.name==='Suitcase');
-   assert.equal(cases.length,6);
+   assert.equal(cases.length,3);
    const bounds=cases.map(c=>new T.Box3().setFromObject(c,true));
    // Check against the cabinet back, open hinges, side lights and shelf undersides.
    assert.equal(bay.width,1.2);
-   const tier=(bottom,top)=>new T.Box3(new T.Vector3(x-.563,bottom,5.5),new T.Vector3(x+.563,top,6.043));
-   const lower=tier(.1379,.968), upper=tier(1.0019,1.758);
-   for(const space of [lower,upper]) assert.equal(bounds.filter(b=>space.containsBox(b)).length,3);
+   const lower=new T.Box3(new T.Vector3(x-.563,.1379,5.5),new T.Vector3(x+.563,.968,6.043));
+   assert(bounds.every(b=>lower.containsBox(b)));
+   // A vertical ray should reach the linen shelf without hitting a divider.
+   const up=new T.Raycaster(new T.Vector3(x,.92,5.76),new T.Vector3(0,1,0));
+   const first=up.intersectObject(bay.inside,true)[0];
+   assert(Math.abs(first.point.y-1.768)<.001);
    for(const [j,b] of bounds.entries()) {
      for(const other of bounds.slice(j+1)) assert(!b.intersectsBox(other));
      for(const {hinge} of bay.doors) assert(!b.intersectsBox(new T.Box3().setFromObject(hinge,true)));
@@ -70,4 +73,4 @@ for(let i=1;i<7;i++){
  cabinets.toggleDrawer(2);advance(12);cabinets.close();advance(5);
  assert.equal(bay.amount,1);advance();assert.equal(bay.amount,0);
 }
-console.log('6 bays, 6 suitcases, 2 long rails, 1 safe and 12 drawers passed raycast, close and sequencing checks');
+console.log('6 bays, 3 suitcases, 2 long rails, 1 safe and 12 drawers passed raycast, close and sequencing checks');
