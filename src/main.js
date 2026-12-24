@@ -963,7 +963,7 @@ function animate(now = performance.now()) {
   if(wardrobes.update(dt)) moving=true;
 
   // Single unified pipeline: ZERO colour/brightness/AO/bloom fluctuation between moving & still!
-  // Room reflections refresh on settle so movement stays stutter-free.
+  // Bedroom reflections refresh on settle. The active bath and dressing mirrors track the camera.
   if (moving) {
     scene.userData.moving = true;
     settleAt = now + 140;

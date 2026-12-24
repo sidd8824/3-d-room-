@@ -78,6 +78,11 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   // Stone slab joints, shower perimeter channels and a floating bath shelf.
   for(const x of [4.86,6.66,6.825,7.239,8.03]) box(suite,.006,3.06,.005,trim,x,1.53,.037,false);
   for(const z of [1.38,2.05,3.21]) box(suite,.005,3.07,.006,trim,4.737,1.535,z,false);
+  // Backlit stone panel inside the brass frame. The separate face leaves
+  // the marble wall UVs intact and shares the onyx lighting control.
+  const inset=new T.Mesh(new T.PlaneGeometry(1.708,1.47),mats.onyxWaveMat);
+  inset.position.set(5.76,1.786,.044);
+  suite.add(inset);
   box(suite,1.72,.055,.19,mats.marbleFloorMat,5.76,1.025,.134);
   box(suite,1.68,.012,.016,light,5.76,.992,.204,false);
   box(suite,1.78,.019,.015,gold,5.76,2.53,.049,false);
@@ -85,18 +90,51 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
     box(suite,.026,1.48,.026,gold,x,1.78,.055,false);
     box(suite,.034,1.39,.036,light,x,1.78,.081,false);
   }
-  for(const y of [.06,2.39]) {
-    box(suite,.032,.028,1.355,gold,6.85,y,.714);
-    box(suite,.805,.028,.032,gold,7.27,y,1.42);
+  // Two folded spa towels on a wall-mounted rail.
+  for(const z of [1.41,2.03]) box(suite,.104,.028,.028,gold,4.787,1.29,z);
+  box(suite,.024,.024,.648,gold,4.838,1.29,1.72);
+  for(const [z,len,tint] of [[1.58,.523,0xe6d5bd],[1.863,.431,0xfff8ec]]){
+    const terry=mats.drapeCurtainMat.clone();
+    terry.color.setHex(tint);
+    terry.vertexColors=true;
+    terry.side=T.DoubleSide;
+    const cloth=new T.PlaneGeometry(1,1,32,48);
+    const {position,uv}=cloth.attributes;
+    const shade=[];
+    for(let i=0;i<position.count;i++){
+      const u=position.getX(i),v=.5-position.getY(i);
+      const t=T.MathUtils.clamp((v-.38)/.16,0,1)*Math.PI;
+      const hang=Math.max(0,.38-v,v-.54)*len/.46;
+      const pleat=Math.sin(22*u+v)+.42*Math.cos(35*u-3*v);
+      position.setXYZ(i,4.838-.026*Math.cos(t)+hang*.022*pleat,
+        1.29+.026*Math.sin(t)-hang+.009*hang*pleat,z+u*(.245+.036*hang));
+      uv.setXY(i,u*.58,v*1.9);
+      const band=(v>.87&&v<.92)||(v>.94&&v<.96);
+      const c=(band?.68:1)*(.92+.06*pleat);
+      shade.push(c,c,c);
+    }
+    cloth.setAttribute('color',new T.Float32BufferAttribute(shade,3));
+    cloth.computeVertexNormals();
+    suite.add(new T.Mesh(cloth,terry));
   }
-  box(suite,.028,2.34,.033,gold,7.676,1.22,1.42);
+  for(const y of [.054,2.372]) {
+    box(suite,.032,.028,1.368,gold,6.85,y,.718);
+    box(suite,.794,.028,.032,gold,7.265,y,1.42);
+  }
+  box(suite,.028,2.346,.033,gold,7.676,1.213,1.42);
   box(suite,.026,.42,.038,gold,7.58,1.15,1.48);
   for(const y of [.96,1.34]) box(suite,.018,.018,.065,gold,7.58,y,1.45);
   // Grouped cut-glass and ceramic bottles, with separate collars and caps.
   for (const [x,y,z,h,body] of [[5.12,1.053,.135,.19,wood],[5.23,1.053,.145,.15,mats.ceramicWhite],
     [5.33,1.053,.134,.12,bronze],[7.83,1.64,.11,.21,wood],[7.94,1.64,.11,.17,mats.ceramicWhite],[8.16,.886,2.99,.17,wood],[8.05,.886,3.05,.12,mats.ceramicWhite]]) {
-    for(const [r,height,offset,finish] of [[.039,h,0,body],[.017,.021,h,gold],[.021,.019,h+.021,bronze]]) {
-      const m=new T.Mesh(new T.CylinderGeometry(r,r,height,20),finish);
+    const profile=[[0,0],[.033,0],[.038,.003],[.039,.009],[.039,h-.018],
+      [.037,h-.011],[.03,h-.005],[.017,h],[.015,h+.01],[0,h+.01]];
+    const bottle=new T.Mesh(new T.LatheGeometry(profile.map(([r,v])=>new T.Vector2(r,v)),32),body);
+    bottle.position.set(x,y,z);
+    suite.add(bottle);
+    for(const [r,height,offset,finish] of [[.017,.017,h,gold],[.021,.02,h+.017,bronze],
+      [.0395,.003,h*.24,gold],[.0395,.002,h*.69,gold]]) {
+      const m=new T.Mesh(new T.CylinderGeometry(r,r,height,32),finish);
       m.position.set(x,y+offset+height/2,z);
       suite.add(m);
     }

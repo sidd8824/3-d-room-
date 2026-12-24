@@ -38,7 +38,7 @@ function addLocalStrut(parent, x1, y1, z1, x2, y2, z2, r, mat) {
   const p1 = new THREE.Vector3(x1, y1, z1);
   const p2 = new THREE.Vector3(x2, y2, z2);
   const len = p1.distanceTo(p2);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 32), mat);
   m.position.copy(p1).add(p2).multiplyScalar(0.5);
   m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
   m.castShadow = true;
@@ -199,26 +199,44 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, T, 1.1, 0.85, mats.wallPlasterMat, 8.48, 0.55, 1.95);
   addBox(suite, T, CEIL_H - 2.55, 0.85, mats.wallPlasterMat, 8.48, 2.55 + (CEIL_H - 2.55) * 0.5, 1.95);
   addBox(suite, T, CEIL_H, 3.95, mats.wallPlasterMat, 8.48, CEIL_H * 0.5, 4.32);
-  addBox(suite, 0.1, 0.05, 0.84, mats.darkBronzeFrame, 8.42, 1.12, 1.95);
-  addBox(suite, 0.1, 0.05, 0.84, mats.darkBronzeFrame, 8.42, 2.53, 1.95);
-  addBox(suite, 0.02, 1.4, 0.8, mats.showerGlassMat, 8.42, 1.82, 1.95, false);
+  // Return the stone into the opening, leaving the daylight aperture clear.
+  for(const y of [.55,2.90]) addBox(suite,.03,y<1?1.10:.70,.775,mats.bathWallMat,8.36,y,1.9275);
+  for(const z of [1.565,2.335]) addBox(suite,.122,1.45,.043,mats.darkBronzeFrame,8.4,1.825,z);
+  for(const y of [1.125,2.525]) addBox(suite,.122,.05,.727,mats.darkBronzeFrame,8.4,y,1.95);
+  addBox(suite,.184,.036,.844,mats.marbleFloorMat,8.368,1.092,1.95);
+  addBox(suite,.009,.009,.844,mats.brushedBrassMat,8.275,1.08,1.95,false);
+  addBox(suite,.012,1.35,.727,mats.showerGlassMat,8.42,1.825,1.95,false);
 
   // CENTRAL SPINE WALL (X = 4.60, solid Z 0.00..4.52; OPEN WALK-THROUGH ARCHWAY Z 4.52..6.10)
   addBox(suite, T, CEIL_H, 4.52, mats.wallPlasterMat, 4.6, CEIL_H * 0.5, 2.26);
   addBox(suite, T, CEIL_H - 2.52, 1.62, mats.wallPlasterMat, 4.6, 2.52 + (CEIL_H - 2.52) * 0.5, 5.31);
-  // Dark Walnut & Brushed Antique Brass Architectural Portal Casing into Walk-In Dress
-  addBox(suite, 0.24, 0.08, 1.62, mats.darkWalnutMat, 4.6, 2.5, 5.31);
-  addBox(suite, 0.24, 2.46, 0.07, mats.darkWalnutMat, 4.6, 1.23, 4.535);
-  addBox(suite, 0.24, 2.46, 0.07, mats.darkWalnutMat, 4.6, 1.23, 6.07);
-  addBox(suite, 0.255, 0.022, 1.56, mats.brushedBrassMat, 4.6, 2.465, 5.31, false);
-  addBox(suite, 0.255, 2.46, 0.02, mats.brushedBrassMat, 4.6, 1.23, 4.57, false);
+  // Close the reveal between the carved panel and the opening. Carry the
+  // walnut through the jamb with narrow brass strips on both arrises.
+  addBox(suite,.099,3.235,.048,mats.darkWalnutMat,4.4395,1.6175,4.496);
+  addBox(suite,.009,3.23,.006,mats.brushedBrassMat,4.387,1.615,4.505,false);
+  addBox(suite,.34,.08,1.58,mats.darkWalnutMat,4.56,2.5,5.31);
+  for(const [z,sign] of [[4.549,1],[6.071,-1]]) {
+    addBox(suite,.34,2.46,.058,mats.darkWalnutMat,4.56,1.23,z);
+    for(const x of [4.395,4.725]){
+      addBox(suite,.017,2.46,.008,mats.brushedBrassMat,x,1.23,z+sign*.032,false);
+    }
+  }
+  for(const x of [4.395,4.725]) addBox(suite,.017,.009,1.448,mats.brushedBrassMat,x,2.456,5.31,false);
 
   // TOILET / DRESS PARTITION WALL (Z = 3.46, X: 4.70..8.38) with Doorway at X: 5.95..6.85
   addBox(suite, 1.28, CEIL_H, T, mats.wallPlasterMat, 5.34, CEIL_H * 0.5, 3.46);
   addBox(suite, 1.56, CEIL_H, T, mats.wallPlasterMat, 7.62, CEIL_H * 0.5, 3.46);
   addBox(suite, 0.86, CEIL_H - 2.38, T, mats.wallPlasterMat, 6.41, 2.38 + (CEIL_H - 2.38) * 0.5, 3.46);
   addBox(suite, .05, 2.34, .81, mats.darkWalnutMat, 6.82, 1.17, 2.925);
-  addBox(suite, .066, .29, .026, mats.brushedBrassMat, 6.813, 1.055, 2.601);
+  // Anchor the open bathroom door to its jamb and mount the pulls clear of the leaf.
+  for(const y of [.25,1.16,2.09])
+    addLocalStrut(suite,6.818,y-.056,3.334,6.818,y+.056,3.334,.014,mats.brushedBrassMat);
+  for(const side of [-1,1]){
+    const x=6.82+side*.075;
+    for(const y of [.91,1.2])
+      addLocalStrut(suite,6.82+side*.025,y,2.607,x,y,2.607,.008,mats.brushedBrassMat);
+    addLocalStrut(suite,x,.87,2.607,x,1.24,2.607,.011,mats.brushedBrassMat);
+  }
   addBox(suite, 0.96, 0.05, 0.24, mats.brushedBrassMat, 6.4, 2.38, 3.46);
 
   // Marble cladding lining all interior Bathroom walls
@@ -249,12 +267,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     trim.rotation.x = Math.PI / 2;
     trim.position.set(x, CEIL_H - 0.012, z);
     parent.add(trim);
-    const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.03, 18), mats.downlightBaffleMat);
+    const baffle = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.03, 32), mats.downlightBaffleMat);
     baffle.position.set(x, CEIL_H - 0.002, z);
     parent.add(baffle);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.028, 16), mats.downlightLensMat);
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(x, CEIL_H - 0.005, z);
+    lens.position.set(x, CEIL_H - 0.018, z);
     parent.add(lens);
   }
 
@@ -279,12 +297,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   let reflecting=false;
   function mirror(geometry,room) {
     const panel=new Reflector(geometry,{
-      color:0x888684, textureWidth:640, textureHeight:480, multisample:0, clipBias:.001
+      color:0x888684, textureWidth:room==='bed'?640:896, textureHeight:room==='bed'?480:640, multisample:0, clipBias:.001
     });
     const draw=panel.onBeforeRender.bind(panel);
     let ready=false;
     panel.onBeforeRender=(renderer,scn,cam)=>{
-      if(reflecting || scn.overrideMaterial || (ready && scn.userData.moving)) return;
+      if(reflecting || scn.overrideMaterial || (ready && scn.userData.moving && room==='bed')) return;
       const {x,z}=cam.position;
       if(ready && (room==='bed' ? x>4.95 : x<4.25 || (room==='bath'?z>3.65:z<3.38))) return;
       reflecting=true;
@@ -431,20 +449,37 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   const tub = new THREE.Group();
   tub.position.set(5.76, 0, 0.72);
   vessel(tub,mats,.86,.43,.595,.003,.083);
-  addLocalStrut(tub, 0, 0, -0.48, 0, 0.84, -0.48, 0.022, mats.brushedBrassMat);
-  addLocalStrut(tub, 0, 0.84, -0.48, 0, 0.82, -0.24, 0.018, mats.brushedBrassMat);
+  // Freestanding mixer with a swept neck, aerator, foot and lever.
+  const brass=mats.brushedBrassMat;
+  const neck=new THREE.CatmullRomCurve3([[0,-.48],[.72,-.48],[.82,-.46],[.858,-.40],[.858,-.31],[.817,-.25],[.785,-.25]]
+    .map(([y,z])=>new THREE.Vector3(0,y,z)),false,'centripetal');
+  tub.add(new THREE.Mesh(new THREE.TubeGeometry(neck,64,.018,24),brass));
+  addLocalStrut(tub,0,0,-.48,0,.024,-.48,.063,brass);
+  addLocalStrut(tub,0,.024,-.48,0,.707,-.48,.025,brass);
+  addLocalStrut(tub,0,.797,-.25,0,.775,-.25,.021,brass);
+  addLocalStrut(tub,0,.776,-.25,0,.774,-.25,.016,mats.darkBronzeFrame);
+  addLocalStrut(tub,0,.691,-.48,.056,.691,-.48,.029,brass);
+  addLocalStrut(tub,.052,.69,-.48,.052,.78,-.468,.006,brass);
   suite.add(tub);
 
   addBox(suite, 1.52, 0.04, 0.08, mats.marbleFloorMat, 7.6, 0.02, 1.42);
   addBox(suite, 0.08, 0.04, 1.36, mats.marbleFloorMat, 6.85, 0.02, 0.70);
   addBox(suite, 0.32, 0.004, 0.068, mats.brushedBrassMat, 7.62, 0.002, 0.72, false);
-  addBox(suite, 0.025, 2.32, 1.4, mats.showerGlassMat, 6.85, 1.2, 0.72, false);
-  addBox(suite, 0.82, 2.32, 0.025, mats.showerGlassMat, 7.26, 1.2, 1.42, false);
-  addBox(suite, 0.035, 2.4, 0.035, mats.brushedBrassMat, 6.85, 1.2, 1.42);
+  addBox(suite, .012, 2.32, 1.365, mats.showerGlassMat, 6.85, 1.2, .718, false);
+  addBox(suite, 0.82, 2.32, 0.012, mats.showerGlassMat, 7.26, 1.2, 1.42, false);
+  addBox(suite, 0.035, 2.346, 0.035, mats.brushedBrassMat, 6.85, 1.213, 1.42);
   addLocalStrut(suite, 7.62, 3.245, 0.72, 7.62, 2.51, 0.72, 0.016, mats.brushedBrassMat);
   const rainHead = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.025, 56), mats.brushedBrassMat);
   rainHead.position.set(7.62, 2.5, 0.72);
   suite.add(rainHead);
+  for(const [count,r] of [[8,.041],[16,.094],[24,.148]]) {
+    for(let i=0;i<count;i++){
+      const a=2*Math.PI*i/count;
+      const nozzle=new THREE.Mesh(new THREE.CylinderGeometry(.004,.003,.006,8),mats.darkBronzeFrame);
+      nozzle.position.set(7.62+r*Math.cos(a),2.486,.72+r*Math.sin(a));
+      suite.add(nozzle);
+    }
+  }
   for (const x of [7.62,7.76]) {
     addLocalStrut(suite,x,1.17,.06,x,1.17,.12,.042,mats.brushedBrassMat);
     addBox(suite,.014,.079,.015,mats.darkBronzeFrame,x,1.197,.124,false);
@@ -464,6 +499,10 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   }
   addBox(wc,.309,.206,.35,mats.ceramicWhite,.153,.31,0);
   addBox(wc, 0.02, 0.15, 0.22, mats.brushedBrassMat, 0.01, 1.02, 0, false);
+  for(const [z,r] of [[-.042,.037],[.044,.026]]){
+    addLocalStrut(wc,.019,1.02,z,.024,1.02,z,r+.003,mats.darkBronzeFrame);
+    addLocalStrut(wc,.024,1.02,z,.029,1.02,z,r,brass);
+  }
   suite.add(wc);
 
   const vanity = new THREE.Group();
@@ -483,15 +522,18 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   vessel(vanity,mats,.294,.193,.145,.886,.025);
   addLocalStrut(vanity, 0, 0.88, 0.18, 0, 1.18, 0.18, 0.015, mats.brushedBrassMat);
   addLocalStrut(vanity, 0, 1.16, 0.18, 0, 1.12, 0.04, 0.013, mats.brushedBrassMat);
-  const mHalo = new THREE.Mesh(new THREE.CircleGeometry(0.46, 36), mats.warmCoveGlow);
+  addLocalStrut(vanity,0,.883,.18,0,.901,.18,.034,brass);
+  addLocalStrut(vanity,0,1.12,.04,0,1.098,.04,.014,brass);
+  addLocalStrut(vanity,0,1.19,.18,0,1.19,.102,.007,brass);
+  const mHalo = new THREE.Mesh(new THREE.CircleGeometry(0.46, 96), mats.warmCoveGlow);
   mHalo.rotation.y = Math.PI;
   mHalo.position.set(0, 1.68, 0.285);
   vanity.add(mHalo);
-  const mRim = new THREE.Mesh(new THREE.RingGeometry(0.415, 0.435, 36), mats.brushedBrassMat);
+  const mRim = new THREE.Mesh(new THREE.RingGeometry(0.415, 0.435, 96), mats.brushedBrassMat);
   mRim.rotation.y = Math.PI;
   mRim.position.set(0, 1.68, 0.268);
   vanity.add(mRim);
-  const mDisk = mirror(new THREE.CircleGeometry(.415,80),'bath');
+  const mDisk = mirror(new THREE.CircleGeometry(.415,96),'bath');
   mDisk.rotation.y = Math.PI;
   mDisk.position.set(0, 1.68, 0.27);
   vanity.add(mDisk);

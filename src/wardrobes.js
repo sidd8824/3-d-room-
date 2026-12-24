@@ -17,7 +17,7 @@ export function buildWardrobes(parent, mats, textile) {
       normalScale:new THREE.Vector2(.4,.4)}));
   const glass = mats.tintedWardrobeGlass.clone();
   glass.onBeforeCompile=mats.tintedWardrobeGlass.onBeforeCompile;
-  glass.opacity = .38;
+  glass.opacity = .28;
   glass.envMapIntensity = .36;
   glass.roughness = .32;
   glass.clearcoat = .12;
@@ -145,6 +145,12 @@ export function buildWardrobes(parent, mats, textile) {
     box(body,wood,0,.058,-.28,width,.116,.52);
     shelf(.126); shelf(2.35); shelf(2.90);
     for(const y of [2.32,2.865]) box(body,mats.warmCoveGlow,0,y,-.055,width-.055,.012,.012);
+    // Recessed warm diffusers behind the door rails, clear of the runners.
+    for(const side of [-1,1]) {
+      const x=side*(width/2-.028);
+      box(inside,gold,x,1.58,-.084,.016,1.49,.014);
+      box(inside,mats.warmCoveGlow,x,1.58,-.075,.009,1.47,.005);
+    }
     const contents=clothing(inside);
     stack(contents,-.12,2.363,3,index);
     if(index%3===0) {
@@ -180,6 +186,11 @@ export function buildWardrobes(parent, mats, textile) {
       const w=width/2-.016, mid=-side*w/2;
 
       box(hinge,glazed?glass:wood,mid,1.503,0,w,2.79,.024);
+      if(!glazed) {
+        // A shallow fielded panel gives the solid doors a recessed border.
+        piece(hinge,new RoundedBoxGeometry(w-.072,2.686,.016,2,.006),
+          wood,mid,1.503,.019);
+      }
       for(const edge of [-1,1]) {
         box(hinge,gold,mid+edge*(w/2-.006),1.503,.014,.012,2.79,.01);
         box(hinge,gold,mid,1.503+edge*1.388,.014,w-.024,.014,.01);
