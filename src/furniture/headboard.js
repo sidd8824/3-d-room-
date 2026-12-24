@@ -20,17 +20,17 @@ function path(start,...segments) {
 // vary in height to create a broad dip and a smaller upturn on the right.
 const start=[58,81], end=[1233,357];
 const back=path(start,
-  [[92,-9],[381,3],[625,94]],
-  [[913,201],[1001,76],[1160,117]],
-  [[1260,143],[1293,228],end]);
+  [[92,-9],[379,9],[625,109]],
+  [[913,226],[1005,63],[1160,112]],
+  [[1260,144],[1293,228],end]);
 const seam=path(start,
-  [[99,-13],[401,31],[628,123]],
-  [[887,229],[1043,91],[1171,140]],
-  [[1268,177],[1267,261],end]);
+  [[99,-13],[401,28],[628,132]],
+  [[898,242],[1033,80],[1171,133]],
+  [[1268,170],[1267,261],end]);
 const edge=path(start,
-  [[97,-14],[383,47],[627,165]],
-  [[940,316],[1042,206],[1160,225]],
-  [[1227,236],[1256,278],end]);
+  [[97,-14],[383,56],[627,176]],
+  [[937,328],[1037,179],[1154,210]],
+  [[1227,229],[1256,277],end]);
 
 export function buildHeadboard(group,mats) {
   const front=-.985;
@@ -39,11 +39,12 @@ export function buildHeadboard(group,mats) {
   leather.side=T.DoubleSide;
   leather.roughness=.76;
   const brass=mats.brushedGold.clone();
-  brass.roughness=.31;
-  brass.metalness=.62;
-  brass.color.setHex(0xf2cc86);
+  brass.roughness=.26;
+  brass.metalness=.44;
+  brass.color.setHex(0xffdb99);
   const timber=mats.walnut.clone();
-  timber.roughness=.66;
+  timber.roughness=.54;
+  timber.color.setHex(0xa67a60);
   function add(geo,mat,name){
     const mesh=new T.Mesh(geo,mat);
     mesh.name=name;
@@ -98,7 +99,8 @@ export function buildHeadboard(group,mats) {
         const h=bulge<0 ? bulge*.56 : Math.pow(bulge,.79);
         p.setXYZ(index,x,y,z+h*depth);
         uv.setXY(index,x*.84+.52,y*.84+.27);
-        const light=shade*(.65+.35*Math.pow(Math.abs(bulge),.55));
+        // Occlusion deepens in the narrow folds and fades over the rounded face.
+        const light=shade*(.46+.54*Math.pow(Math.abs(bulge),.48));
         colors.setXYZ(index,light,light,light);
       }
     }
@@ -111,11 +113,11 @@ export function buildHeadboard(group,mats) {
     p.y-=.018*Math.sin(Math.PI*t);
     return p;
   };
-  pad('Rear rolled bolster',t=>back.getPoint(t),tuckedSeam,front-.035,.053,136,.99);
-  pad('Wave cushion',t=>seam.getPoint(t),t=>edge.getPoint(t),front-.012,.077,154);
+  pad('Rear rolled bolster',t=>back.getPoint(t),tuckedSeam,front-.039,.043,136,.99);
+  pad('Wave cushion',t=>seam.getPoint(t),t=>edge.getPoint(t),front-.008,.082,154);
 
   // Swept elliptical metal sections, with recessed tips instead of cut tube ends.
-  function inlay(name,line,depth,radius,steps=128) {
+  function inlay(name,line,depth,radius,steps=128,offset=0) {
     const geo=new T.PlaneGeometry(1,1,steps,12);
     const p=geo.attributes.position;
     for(let i=0;i<=steps;i++) {
@@ -123,7 +125,7 @@ export function buildHeadboard(group,mats) {
       const taper=Math.min(1,t*32,(1-t)*32);
       const r=radius(t)*taper;
       for(let j=0;j<=12;j++){
-        const angle=j*Math.PI/6,side=r*Math.cos(angle);
+        const angle=j*Math.PI/6,side=r*(Math.cos(angle)-offset);
         p.setXYZ(i+j*(steps+1),c.x-d.y*side,c.y+d.x*side,
           depth+.67*r*Math.sin(angle)-.008*(1-taper));
       }
@@ -131,11 +133,14 @@ export function buildHeadboard(group,mats) {
     geo.computeVertexNormals();
     add(geo,brass,name);
   }
-  inlay('Crown ribbon',edge,front+.006,t=>.0065+.013*Math.exp(-(((t-.79)/.19)**2)),224);
-  inlay('Diagonal inlay',path([459,95],[[640,174],[843,320],[1068,341]]),front+.002,()=>.0034);
-  const sweep=path([72,60],[[9,116],[207,250],[227,471]]);
+  // Bias the wide ribbon into the wood so the overhanging cushion
+  // rolls over its upper lip without hiding the polished face.
+  const crownWidth=t=>.004+.017*Math.exp(-(((t-.79)/.16)**2));
+  inlay('Crown ribbon',edge,front+.006,crownWidth,224,.55);
+  inlay('Diagonal inlay',path([453,104],[[652,207],[851,316],[1068,341]]),front+.003,()=>.0038);
+  const sweep=path([72,60],[[8,120],[230,260],[230,476]]);
   inlay('Left return',sweep,front+.004,()=>.007);
-  const wing=path([72,60],[[23,111],[172,184],[139,471]]);
+  const wing=path([72,60],[[15,119],[188,228],[137,476]]);
   pad('Left welt',t=>wing.getPoint(t),t=>sweep.getPoint(t),front+.001,.041,72);
 
   // The four flutes spring from the same seam. Shared rails keep the
@@ -148,6 +153,6 @@ export function buildHeadboard(group,mats) {
     [.307,[542,140],[658,206],[608,450]]
   ].map(([t,a,b,c])=>new T.CubicBezierCurve(edge.getPoint(t),point(a),point(b),point(c)));
   for(let k=0;k<4;k++) pad('Fan '+(k+1),t=>rails[k].getPoint(t),t=>rails[k+1].getPoint(t),front+.002,.073,64);
-  const bolster=path([673,432],[[692,268],[1146,222],[1148,442]]);
-  pad('Lumbar return',t=>bolster.getPoint(t),t=>point([673+475*t,432+10*t]),front+.001,.084,84);
+  const bolster=path([673,432],[[736,258],[1176,206],[1140,456]]);
+  pad('Lumbar return',t=>bolster.getPoint(t),t=>point([673+467*t,432+24*t]),front+.001,.084,84);
 }
