@@ -129,14 +129,56 @@ export function buildWardrobes(parent, mats, textile) {
     }
     batch(contents);
   }
+  // Stand each case on its wheels with the narrow, handled edge facing the aisle.
+  const luggageShelf=.99, linenShelf=1.78;
+  function luggage(inside) {
+    const trim=new THREE.MeshStandardMaterial({color:0x302923,roughness:.52});
+    // Outside measurements in metres include the ribs, handles and wheels.
+    function suitcase(x,base,width,height,depth,color) {
+      const w=width-.010,h=height-.088,d=depth-.0335;
+      const node=clothing(inside);
+      node.name='Suitcase';
+      node.position.set(x,base,-.045-d/2);
+      const shell=new THREE.MeshStandardMaterial({color,metalness:.29,roughness:.38});
+      const rounded=(mat,x,y,z,a,b,c,r)=>piece(node,new RoundedBoxGeometry(a,b,c,2,r),mat,x,y,z);
+      const mid=.065+h/2;
+      for(const side of [-1,1]) {
+        rounded(shell,side*w/4,mid,0,w/2-.004,h,d,.038);
+        for(let i=-3;i<=3;i++)
+          rounded(shell,side*(w/2-.002),mid,i*d*.114,.014,h-.095,.021,.007);
+        for(const end of [-1,1]) {
+          const axle=side*(w/2-.043),z=end*(d/2-.05);
+          rounded(trim,axle,.059,z,.04,.046,.046,.01);
+          piece(node,new THREE.CylinderGeometry(.032,.032,.035,16),trim,axle,.032,z).rotation.z=Math.PI/2;
+          if(side===1) rounded(gold,-.047,mid+end*.083,d/2+.004,.032,.026,.022,.005);
+        }
+      }
+      rounded(trim,0,mid,0,.038,h-.006,d-.006,.018);
+      rounded(trim,-.047,mid,d/2+.022,.024,.176,.023,.01);
+      rounded(trim,0,h+.076,0,.034,.024,.17,.01);
+      rounded(gold,0,mid+h*.31,d/2,.056,.021,.006,.003);
+      for(const side of [-1,1]) rounded(gold,side*.01,mid-.14,d/2,.009,.044,.008,.003);
+      batch(node);
+    }
+    // Large, medium and cabin envelopes based on Away Classic exterior sizes.
+    const large=[.318,.737,.521], medium=[.275,.661,.470], cabin=[.232,.559,.366];
+    const upper=luggageShelf+.012;
+    suitcase(-.272,.138,...large,0x39515a);
+    suitcase(.044,.138,...medium,0xd3b28c);
+    suitcase(.316,.138,...cabin,0x793e30);
+    suitcase(-.276,upper,...medium,0x725744);
+    suitcase(.014,upper,...cabin,0x354356);
+    suitcase(.276,upper,...cabin,0xcab99c);
+  }
   function cabinet(x,z,width,angle,index) {
     const body=group(root,x,0,z);
     body.rotation.y=angle;
     body.userData.sheet=index;
     const inside=group(body);
-    const glazed=[1,2,3,6].includes(index);
+    const glazed=[1,2,3].includes(index);
     inside.visible=glazed;
-    const bay={body,inside,glazed,width,doors:[],drawers:[],amount:0,drawer:null,index};
+    const luggageBay=index===6;
+    const bay={body,inside,glazed,width,luggageBay,doors:[],drawers:[],amount:0,drawer:null,index};
     cases.push(bay);
     body.userData.bayIndex=index;
     const shelf=y=>box(inside,lining,0,y,-.277,width-.035,.024,.524);
@@ -153,16 +195,26 @@ export function buildWardrobes(parent, mats, textile) {
     }
     const contents=clothing(inside);
     stack(contents,-.12,2.363,3,index);
-    if(index%3===0) {
+    if(luggageBay) {
+      // No centre stile or front lip to obstruct rolling cases out of the bay.
+      for(const y of [luggageShelf,linenShelf]) {
+        shelf(y);
+        box(inside,gold,0,y,-.014,width-.044,.006,.002);
+        box(inside,mats.warmCoveGlow,0,y-.017,-.054,width-.10,.01,.012);
+      }
+      luggage(inside);
+      stack(contents,-.21,linenShelf+.012,4,index);
+      stack(contents,.12,linenShelf+.012,3,index+1);
+    } else if(index%3===0) {
       for(const y of [1.18,1.56,1.94]) shelf(y);
       stack(contents,.1,1.192,4,index);
       stack(contents,-.1,1.572,3,index+1);
     } else shirts(inside,width,index);
-    shelf(.815);
+    if(!luggageBay) shelf(.815);
     batch(contents);
     batch(body);
     batch(inside);
-    for(let n=0;n<3;n++) {
+    for(let n=0;n<(luggageBay?0:3);n++) {
       const runner=group(inside,0,.151+n*.217,0);
       runner.userData.drawerIndex=n;
       const drawer={runner,amount:0};
@@ -203,7 +255,7 @@ export function buildWardrobes(parent, mats, textile) {
   }
   // Leave a closed corner behind the perpendicular runs.
   for(let i=0;i<5;i++) cabinet(5.07+i*.60,5.50,.60,Math.PI,i);
-  for(let i=0;i<3;i++) cabinet(7.78,3.91+i*.626,.626,-Math.PI/2,i+5);
+  for(let i=0;i<2;i++) cabinet(7.78,4.0665+i*.939,.939,-Math.PI/2,i+5);
   box(root,wood,8.066,1.46,5.787,.578,2.92,.574);
   batch(root);
 
@@ -231,10 +283,10 @@ export function buildWardrobes(parent, mats, textile) {
       return {label:bay.drawer===drawer?'Close drawer':'Open drawer',run:()=>toggleDrawer(drawer)};
     if(bay===selected && !door && bay.drawer!==null)
       return {label:'Close drawer',run:()=>{bay.drawer=null}};
-    return {label:bay===selected?'Close wardrobe':'Open wardrobe',run:()=>select(bay===selected?null:bay)};
+    return {label:bay===selected?'Close wardrobe':bay.luggageBay?'Open luggage cabinet':'Open wardrobe',run:()=>select(bay===selected?null:bay)};
   }
   function toggleDrawer(n) {
-    if(selected) selected.drawer=selected.drawer===n?null:n;
+    if(selected?.drawers[n]) selected.drawer=selected.drawer===n?null:n;
   }
   function update(dt) {
     let changed=false;

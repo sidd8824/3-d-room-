@@ -643,7 +643,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     const bay=wardrobes.active;
     if(bay && pos.x>4.65 && pos.z>3.55) {
       if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<.46) pos.z=Math.min(pos.z,4.96);
-      if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.46) pos.x=Math.min(pos.x,7.24);
+      if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.62) pos.x=Math.min(pos.x,7.08);
       constrain(pos);
     }
   }

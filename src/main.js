@@ -370,7 +370,7 @@ function syncStorage() {
   const nearby=mode==='walk' && !transition && !tourRunning && p.x>4.65 && p.z>3.55;
   if(!nearby && wardrobes.active) wardrobes.close();
   const bay=wardrobes.active;
-  const state=[nearby,bay?.index,bay?.drawer,wardrobes.filled].join('/');
+  const state=[nearby,activeViewId,bay?.index,bay?.drawer,wardrobes.filled].join('/');
   if(state===previousStorageState)return;
   previousStorageState=state;
   storage.hidden=!nearby;
@@ -379,10 +379,17 @@ function syncStorage() {
     const drawer=bay.drawer!==null;
     const width=Math.round((bay.width-(drawer ? .108 : .04))*100);
     const depth=drawer?44:54;
-    label.textContent=(drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
-  } else label.textContent='Tap a wardrobe door to see inside';
-  clothes.textContent=wardrobes.filled?'Hide clothes':'Show clothes';
-  for(const btn of drawers) btn.setAttribute('aria-pressed',String(bay?.drawer===Number(btn.dataset.drawer)));
+    label.textContent=bay.luggageBay
+      ? 'Luggage · '+width+' × 54 cm · Lower 84 cm high · Upper 77 cm high'
+      : (drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
+  } else label.textContent=activeViewId==='wardrobes'
+    ? 'Open the right double doors for luggage'
+    : 'Tap a wardrobe door to see inside';
+  clothes.textContent=wardrobes.filled?'Hide contents':'Show contents';
+  for(const btn of drawers) {
+    btn.hidden=!bay?.drawers[Number(btn.dataset.drawer)];
+    btn.setAttribute('aria-pressed',String(bay?.drawer===Number(btn.dataset.drawer)));
+  }
 }
 for(const btn of drawers) btn.onclick=()=>wardrobes.toggleDrawer(Number(btn.dataset.drawer));
 clothes.onclick=()=>{wardrobes.toggleClothes();markDirty(false,true)};
