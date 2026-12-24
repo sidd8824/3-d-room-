@@ -598,18 +598,18 @@ export async function createSuiteMaterials(maxAniso = 8) {
     opacity: 0.96,
   });
 
-  // 10. FINE VENETIAN PLASTER WALLS & CEILING (Calibrated Albedo — Never Clips to Pure White!)
+  // 10. FRESHLY PAINTED WARM BEIGE WALLS & CEILING (Clean Architectural Matte-Eggshell)
   const wallPlasterMat = new THREE.MeshStandardMaterial({
-    ...plaster,
-    normalScale: new THREE.Vector2(.18,.18),
-    color: 0xe9dbca,
-    roughness: 0.88,
+    normalMap: plaster.normalMap,
+    normalScale: new THREE.Vector2(0.025, 0.025),
+    color: 0xe5d0b1,
+    roughness: 0.84,
     metalness: 0.0,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.45,
   });
 
   const warmTaupeTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xcab8a2,
+    color: 0xd0bc9e,
     roughness: 0.72,
     metalness: 0.02,
     envMapIntensity: 0.6,
