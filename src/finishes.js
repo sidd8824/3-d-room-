@@ -1,14 +1,17 @@
 import {loader} from './textureLoader.js';
 import * as T from 'three';
+// The Met, Birds and Flowers of the Four Seasons, Japan, late 16th century.
+// Open Access (CC0), DP284317, trimmed outer edge. https://www.metmuseum.org/art/collection/search/44523
+import cranes from './textures/daylight/cranes.jpg';
 import landscape from './textures/daylight/ranges.jpg';
 import color from './textures/daylight/plaster-color.jpg';
 import normal from './textures/daylight/plaster-normal.jpg';
 import roughness from './textures/daylight/plaster-rough.jpg';
 
-const [painting,map,normalMap,roughnessMap] = await Promise.all(
-  [landscape,color,normal,roughness].map(url=>loader.loadAsync(url)));
-painting.colorSpace = map.colorSpace = T.SRGBColorSpace;
-painting.anisotropy = 8;
+const [painting,screenArt,map,normalMap,roughnessMap] = await Promise.all(
+  [landscape,cranes,color,normal,roughness].map(url=>loader.loadAsync(url)));
+screenArt.colorSpace = painting.colorSpace = map.colorSpace = T.SRGBColorSpace;
+screenArt.anisotropy = painting.anisotropy = 8;
 for (const tex of [map,normalMap,roughnessMap]) {
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.anisotropy = 4;
@@ -48,9 +51,17 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   frame(suite,false,2.9,1.55,6.089,2.44,2.38,.009,.023,gold);
   box(suite,1.98,1.17,.046,wood,2.9,1.57,6.074);
   frame(suite,false,2.9,1.57,6.049,1.96,1.15,.016,.026,gold);
-  const art = new T.Mesh(new T.PlaneGeometry(1.923,1.113),
-    new T.MeshStandardMaterial({map:painting,roughness:.87,normalMap,normalScale:new T.Vector2(.13,.13)}));
-  art.position.set(2.9,1.57,6.046);
+  // Float the wide six-panel screen on an ivory mount without stretching the original.
+  const mount=new T.MeshStandardMaterial({color:0xf0e5cf,roughness:.94,normalMap,
+    normalScale:new T.Vector2(.17,.17)});
+  box(suite,1.932,1.124,.005,mount,2.9,1.57,6.048,false);
+  const printW=1.806, printH=printW*883/1940;
+  frame(suite,false,2.9,1.57,6.041,printW+.019,printH+.019,.01,.009,bronze);
+  frame(suite,false,2.9,1.57,6.035,printW+.010,printH+.010,.005,.005,gold);
+  const art = new T.Mesh(new T.PlaneGeometry(printW,printH),
+    new T.MeshStandardMaterial({map:screenArt,roughness:.63,normalMap,normalScale:new T.Vector2(.08,.08)}));
+  art.name='Birds and Flowers of the Four Seasons';
+  art.position.set(2.9,1.57,6.039);
   art.rotation.y=Math.PI;
   suite.add(art);
   box(suite,.84,.032,.046,gold,2.9,2.27,5.962);
