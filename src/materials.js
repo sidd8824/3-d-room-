@@ -7,6 +7,9 @@ import carvedWalnutUrl from './textures/carved-walnut.jpg';
 import gardenViewUrl from './textures/garden-view.jpg';
 import linenDrapeUrl from './textures/linen-drape.jpg';
 import calacattaMarbleUrl from './textures/calacatta-marble.jpg';
+import radialParquetColUrl from './textures/radial-parquet-albedo.jpg';
+import radialParquetNrmUrl from './textures/radial-parquet-normal.jpg';
+import radialParquetRghUrl from './textures/radial-parquet-rough.jpg';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -173,6 +176,9 @@ export async function createSuiteMaterials(maxAniso = 8) {
     linenImg,
     marbleImg,
     floorContact,
+    radialColImg,
+    radialNrmImg,
+    radialRghImg,
   ] = await Promise.all([
     loadImage(onyxWaveUrl),
     loadImage(carvedWalnutUrl),
@@ -180,6 +186,9 @@ export async function createSuiteMaterials(maxAniso = 8) {
     loadImage(linenDrapeUrl),
     loadImage(calacattaMarbleUrl),
     loadImage(floorContactUrl),
+    loadImage(radialParquetColUrl),
+    loadImage(radialParquetNrmUrl),
+    loadImage(radialParquetRghUrl),
   ]);
 
   // 1. HERO BACKLIT "ONYX WAVE" FEATURE WALL
@@ -335,19 +344,35 @@ export async function createSuiteMaterials(maxAniso = 8) {
     maxAniso,
   });
 
+  const makeFloorTex = (img, isColor) => {
+    const tex = new THREE.Texture(img);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    // Exact 1:1 undistorted hexagonal lattice ratio on the 4.52 x 6.12 m bedroom floor (~56 cm per tile).
+    tex.repeat.set(2.018, 3.155);
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  const radialPBR = {
+    map: makeFloorTex(radialColImg, true),
+    normalMap: makeFloorTex(radialNrmImg, false),
+    roughnessMap: makeFloorTex(radialRghImg, false),
+  };
+
   const contact = new THREE.Texture(floorContact);
   contact.needsUpdate = true;
   const bedroomFloorMat = new THREE.MeshStandardMaterial({
     aoMap: contact,
     aoMapIntensity: .8,
-    map: oakPBR.map,
-    color: 0xdccbb8,
-    normalMap: oakPBR.normalMap,
-    normalScale: new THREE.Vector2(0.28, 0.28),
-    roughnessMap: oakPBR.roughnessMap,
+    map: radialPBR.map,
+    color: 0xffffff,
+    normalMap: radialPBR.normalMap,
+    normalScale: new THREE.Vector2(0.62, 0.62),
+    roughnessMap: radialPBR.roughnessMap,
     roughness: 0.92,
-    metalness: 0.02,
-    envMapIntensity: 0.9,
+    metalness: 0.04,
+    envMapIntensity: 0.96,
   });
 
   const marbleFloorMat = new THREE.MeshStandardMaterial({
@@ -738,7 +763,14 @@ export async function createSuiteMaterials(maxAniso = 8) {
   }
 
   function setFloorFinish(key) {
-    if (key === 'oak') {
+    if (key === 'parquet') {
+      bedroomFloorMat.map = radialPBR.map;
+      bedroomFloorMat.color.setHex(0xffffff);
+      bedroomFloorMat.normalMap = radialPBR.normalMap;
+      bedroomFloorMat.normalScale.set(0.62, 0.62);
+      bedroomFloorMat.roughnessMap = radialPBR.roughnessMap;
+      bedroomFloorMat.roughness = 0.92;
+    } else if (key === 'oak') {
       bedroomFloorMat.map = oakPBR.map;
       bedroomFloorMat.color.setHex(0xdccbb8);
       bedroomFloorMat.normalMap = oakPBR.normalMap;
