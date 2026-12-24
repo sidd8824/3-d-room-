@@ -1,7 +1,7 @@
 import {loader} from './textureLoader.js';
 import * as T from 'three';
 // The Met, Birds and Flowers of the Four Seasons, Japan, late 16th century.
-// Open Access (CC0), DP284317, trimmed outer edge. https://www.metmuseum.org/art/collection/search/44523
+// Open Access (CC0), DP284317, cropped and colour graded. https://www.metmuseum.org/art/collection/search/44523
 import cranes from './textures/daylight/cranes.jpg';
 import landscape from './textures/daylight/ranges.jpg';
 import color from './textures/daylight/plaster-color.jpg';
@@ -51,15 +51,10 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   frame(suite,false,2.9,1.55,6.089,2.44,2.38,.009,.023,gold);
   box(suite,1.98,1.17,.046,wood,2.9,1.57,6.074);
   frame(suite,false,2.9,1.57,6.049,1.96,1.15,.016,.026,gold);
-  // Float the wide six-panel screen on an ivory mount without stretching the original.
-  const mount=new T.MeshStandardMaterial({color:0xf0e5cf,roughness:.94,normalMap,
-    normalScale:new T.Vector2(.17,.17)});
-  box(suite,1.932,1.124,.005,mount,2.9,1.57,6.048,false);
-  const printW=1.806, printH=printW*883/1940;
-  frame(suite,false,2.9,1.57,6.041,printW+.019,printH+.019,.01,.009,bronze);
-  frame(suite,false,2.9,1.57,6.035,printW+.010,printH+.010,.005,.005,gold);
+  // Extend the print just under the inner lip, leaving no exposed backing.
+  const printW=1.936, printH=1.124;
   const art = new T.Mesh(new T.PlaneGeometry(printW,printH),
-    new T.MeshStandardMaterial({map:screenArt,roughness:.63,normalMap,normalScale:new T.Vector2(.08,.08)}));
+    new T.MeshStandardMaterial({map:screenArt,roughness:.89,envMapIntensity:.22,normalMap,normalScale:new T.Vector2(.08,.08)}));
   art.name='Birds and Flowers of the Four Seasons';
   art.position.set(2.9,1.57,6.039);
   art.rotation.y=Math.PI;
