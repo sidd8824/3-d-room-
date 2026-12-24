@@ -617,9 +617,9 @@ export async function createSuiteMaterials(maxAniso = 8) {
     color: 0xf4f9fc,
     roughness: 0.04,
     metalness: 0.04,
-    clearcoat: 1.0,
+    clearcoat: .23, clearcoatRoughness:.15,
     transparent: true,
-    opacity: 0.12,
+    opacity: 0.10,
     depthWrite: false,
   });
 
@@ -633,6 +633,16 @@ export async function createSuiteMaterials(maxAniso = 8) {
     envMapIntensity: 1.3,
   });
 
+  // Thin glazing becomes reflective at grazing angles without a refraction pass.
+  for (const pane of [showerGlassMat,tintedWardrobeGlass]) {
+    pane.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float edge = pow(1.0 - clamp(dot(normalize(vViewPosition),normal),0.0,1.0),4.0);
+        diffuseColor.a = mix(diffuseColor.a,0.76,edge);
+        #include <opaque_fragment>
+      `);
+    };
+  }
   const mirrorMat = new THREE.MeshStandardMaterial({
     color: 0xe6e3dd,
     roughness: 0.025,

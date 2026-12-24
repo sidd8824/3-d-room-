@@ -14,16 +14,20 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   const phase=x*17+z*11;
   group.rotation.y=.054*Math.sin(phase);
   for(const side of [-1,1]){
-    const geo=new THREE.PlaneGeometry(2,2,tour?32:64,tour?22:44);
+    const geo=new THREE.PlaneGeometry(2,2,tour?42:64,tour?28:44);
     const p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
       const u=p.getX(i),v=p.getY(i),a=1-u*u,b=1-v*v;
+      // Use the same thread spacing on different pillow sizes.
+      geo.attributes.uv.setXY(i,u*w+.5+phase*.36,v*h+.5);
       const fill=Math.pow(Math.max(0,a*b),.37);
       const tuck=.009*Math.sin(16*v+phase+3*u)*Math.exp(-a*4)
         +.006*Math.cos(22*u+phase+6*v)*Math.exp(-b*5);
       const pinch=.017*Math.exp(-((u+.12*Math.sin(phase))**2)*19)*Math.max(0,v);
+      const gathered=.006*Math.sin(31*u+phase+5*v)*Math.exp(-b*3.5)
+        +.004*Math.cos(29*v+phase+u*6)*Math.exp(-a*3.5);
       p.setXYZ(i,u*w*.5*(1-.045*b),v*h*.5*(1-.079*a)+.006*Math.cos(6*u+phase)-pinch,
-        side*fill*(d*.53+tuck*2.4)+.009*Math.sin(6*u+v+phase));
+        side*fill*(d*.53+tuck*2.4+gathered)+.009*Math.sin(6*u+v+phase));
     }
     if(side<0) {
       const idx=geo.index.array;
@@ -43,6 +47,27 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
 }
 
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+function upholster(group,seat) {
+  const {x:rx,y:ry,z:rz}=seat.scale;
+  const {position:p,uv}=seat.geometry.attributes;
+  const curve=t=>Math.sign(t)*Math.pow(Math.abs(t),.68);
+  for(let i=0;i<p.count;i++){
+    const x=curve(p.getX(i)), z=curve(p.getZ(i));
+    const y=curve(p.getY(i));
+    p.setXYZ(i,x,y-.055*y*(1-x*x)*(1-z*z),z);
+    uv.setXY(i,2*rx*x+.5,2*(rz*z+.08*ry*y)+.5);
+  }
+  seat.geometry.computeVertexNormals();
+  const rim=Array.from({length:96},(_,i)=>{
+    const a=i*Math.PI/48;
+    return new THREE.Vector3(rx*curve(Math.cos(a)),0,rz*curve(Math.sin(a)));
+  });
+  const seam=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim,true),112,.004,6,true),seat.material);
+  seam.position.copy(seat.position);
+  seam.rotation.copy(seat.rotation);
+  group.add(seat,seam);
+}
 
 function makeRoundedSlabGeo(w, h, d, r = 0.08) {
   return new RoundedBoxGeometry(w, h, d, tour?4:8, Math.min(h/2, r));
@@ -168,6 +193,7 @@ export function buildWaveKingBed(mats) {
       const u=pos.getX(i)+.5,v=pos.getY(i)+.5;
       const p=left.getPoint(v).lerp(right.getPoint(v),u);
       const fullness=Math.pow(Math.sin(Math.PI*u)*Math.sin(Math.PI*v),.44);
+      geo.attributes.uv.setXY(i,p.x,p.y);
       pos.setXYZ(i,p.x,p.y,z+fullness*puff);
     }
     geo.computeVertexNormals();
@@ -209,8 +235,8 @@ export function buildWaveKingBed(mats) {
   // Layered Sculpted Pillows (2 King back + 2 Medium cream + 1 Center lumbar + 2 small flankers)
   for(const side of [-1,1]){
     pillow(g,mats.beddingLinen,.89,.49,.235,.438*side,.88,-.726,.255,side*.042);
-    pillow(g,mats.creamLeather,.708,.345,.194,.383*side,.824,-.524,.19,side*.06);
-    pillow(g,mats.beddingLinen,.407,.234,.18,.315*side,.795,-.369,.154,side*.04);
+    pillow(g,mats.upholstery,.708,.345,.194,.383*side,.824,-.524,.19,side*.06);
+    pillow(g,mats.accent,.407,.234,.18,.315*side,.795,-.369,.154,side*.04);
   }
   pillow(g,mats.ribbedThrow,.49,.20,.16,0,.803,-.27,.12,-.018);
 
@@ -316,11 +342,11 @@ export function buildRibbonBench(mats) {
   benchGeo.translate(0, 0, -0.23);
   g.add(new THREE.Mesh(benchGeo, mats.walnut));
 
-  // Curved Cream-Leather Upholstered Top Seat Cushion (smooth rounded oval pad hugging bench)
-  const seat=new THREE.Mesh(new THREE.SphereGeometry(1,80,40),mats.creamLeather);
+  // Upholstered seat with a piped edge.
+  const seat=new THREE.Mesh(new THREE.SphereGeometry(1,80,40),mats.upholstery);
   seat.scale.set(.77,.143,.26);
   seat.position.y=.415;seat.rotation.z=.046;
-  g.add(seat);
+  upholster(g,seat);
   for(const z of [.258,-.258]) addGoldRibbon(g,h.getSpacedPoints(96).slice(0,-1).map(p=>[p.x,p.y,z]),.012,mats.brushedGold,true);
 
   addGoldRibbon(g,[[-.642,.046,.25],[-.685,.148,.257],[-.572,.282,.257],[-.206,.39,.257],[.426,.424,.257],[.693,.357,.25]],.008,mats.brushedGold);
@@ -525,10 +551,10 @@ export function buildCurvedVanityStool(mats) {
   const body=new THREE.ExtrudeGeometry(s,{depth:.34,bevelSize:.018,bevelThickness:.024,bevelSegments:10,curveSegments:48});
   body.translate(0,0,-.17);
   g.add(new THREE.Mesh(body,mats.walnut));
-  const pad=new THREE.Mesh(new THREE.SphereGeometry(1,64,40),mats.creamLeather);
+  const pad=new THREE.Mesh(new THREE.SphereGeometry(1,64,40),mats.upholstery);
   pad.scale.set(.266,.134,.175);pad.rotation.z=-.12;
   pad.position.set(-.004,.407,0);
-  g.add(pad);
+  upholster(g,pad);
   for(const z of [.194,-.194]){
     addGoldRibbon(g,[[-.24,.403,z],[-.066,.369,z],[.106,.252,z],[.12,.098,z],[.067,.024,z],[-.126,.021,z]],.009,mats.brushedGold);
   }

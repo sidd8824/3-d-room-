@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // Each cabinet's local +Z points into the aisle. Only hinges and runners move.
-export function buildWardrobes(parent, mats) {
+export function buildWardrobes(parent, mats, textile) {
   const root = new THREE.Group();
   parent.add(root);
   const cases = [], clothes = [];
@@ -12,9 +12,12 @@ export function buildWardrobes(parent, mats) {
   const lining = mats.darkWalnutMat.clone();
   lining.emissive.setHex(0x462916);
   const linen = [0xdac4a4,0x64706d,0x433836,0xab7251,0xeee4d4,0x374453].map(color =>
-    new THREE.MeshStandardMaterial({color,roughness:.93,side:THREE.DoubleSide}));
+    new THREE.MeshStandardMaterial({color,roughness:.95,side:THREE.DoubleSide,
+      map:textile?.map ?? null, normalMap:textile?.normalMap ?? null,
+      normalScale:new THREE.Vector2(.4,.4)}));
   const glass = mats.tintedWardrobeGlass.clone();
-  glass.opacity = .52;
+  glass.onBeforeCompile=mats.tintedWardrobeGlass.onBeforeCompile;
+  glass.opacity = .38;
   glass.envMapIntensity = .36;
   glass.roughness = .32;
   glass.clearcoat = .12;
@@ -76,6 +79,9 @@ export function buildWardrobes(parent, mats) {
     for(let i=0;i<n;i++) {
       const folded=piece(owner,new RoundedBoxGeometry(.235,.061,.33,2,.026),
         linen[(seed+i)%linen.length],x+.005*Math.sin(i),base+.03+i*.06,-.235);
+      const ridge=piece(owner,new RoundedBoxGeometry(.21,.012,.045,1,.005),
+        folded.material,folded.position.x,base+.042+i*.06,-.087);
+      ridge.rotation.y=.048*Math.sin(i+seed);
       folded.rotation.y=.048*Math.sin(i+seed);
     }
   }
@@ -90,18 +96,36 @@ export function buildWardrobes(parent, mats) {
       piece(contents,new THREE.TubeGeometry(hook,12,.003,5,false),gold,x,2.18,-.264);
       const length=.78+.12*Math.sin(i*4+seed);
       // Taper the shoulder and let the hem flare with soft vertical pleats.
-      const fabric=new THREE.PlaneGeometry(1,1,18,10);
+      const cloth=linen[(i+seed)%6];
+      const fabric=new THREE.PlaneGeometry(1,1,24,18);
       const p=fabric.attributes.position;
       for(let j=0;j<p.count;j++) {
         const a=(p.getX(j)+.5)*Math.PI*2, v=.5-p.getY(j);
         const shoulder=Math.min(1,.22+v*5.2);
-        const ripple=Math.sin(7*a+.75*v+i)*.008*v;
+        const ripple=(Math.sin(7*a+.75*v+i)*.008+.004*Math.cos(12*a+2*v+seed))*(.24+v);
+        fabric.attributes.uv.setXY(j,a*.31,v*length*2);
         p.setXYZ(j,(.025+.012*v+ripple)*Math.cos(a),-length*v+.012*v*Math.sin(4*a+i),
           (.19+.025*v+ripple)*Math.sin(a)*shoulder);
       }
       fabric.computeVertexNormals();
-      piece(contents,fabric,linen[(i+seed)%6],x,2.103,-.264);
-      box(contents,linen[(i+seed)%6],x,2.091,-.264,.055,.044,.093);
+      piece(contents,fabric,cloth,x,2.103,-.264);
+      // Open neck band and hanging sleeves, with a second band at each cuff.
+      const collar=piece(contents,new THREE.CylinderGeometry(.042,.054,.042,18,1,true),cloth,x,2.093,-.264);
+      collar.scale.x=.57;
+      for(const side of [-1,1]){
+        const drop=length*(i%3===1?.36:.76);
+        const sleeve=new THREE.CylinderGeometry(.056,.037,drop,12,8,true);
+        const pos=sleeve.attributes.position;
+        for(let k=0;k<pos.count;k++){
+          const t=.5-pos.getY(k)/drop;
+          const fold=.004*Math.sin(27*t+i)*t;
+          pos.setXYZ(k,pos.getX(k)*.52+fold,pos.getY(k),pos.getZ(k)+side*.056*t);
+        }
+        sleeve.computeVertexNormals();
+        piece(contents,sleeve,cloth,x,2.023-drop/2,-.264+side*.145);
+        const cuff=piece(contents,new THREE.CylinderGeometry(.039,.039,.032,12),cloth,x,2.023-drop,-.264+side*.201);
+        cuff.scale.x=.57;
+      }
     }
     batch(contents);
   }

@@ -1,3 +1,12 @@
+import hidecolor from './textures/daylight/hide-color.jpg';
+import hidenormal from './textures/daylight/hide-normal.jpg';
+import hiderough from './textures/daylight/hide-rough.jpg';
+import bouclecolor from './textures/daylight/boucle-color.jpg';
+import bouclenormal from './textures/daylight/boucle-normal.jpg';
+import bouclerough from './textures/daylight/boucle-rough.jpg';
+import linencolor from './textures/daylight/linen-color.jpg';
+import linennormal from './textures/daylight/linen-normal.jpg';
+import linenrough from './textures/daylight/linen-rough.jpg';
 import * as THREE from 'three';
 import cottoncolor from './textures/daylight/cotton-color.jpg';
 import cottonnormal from './textures/daylight/cotton-normal.jpg';
@@ -24,9 +33,12 @@ async function surface(urls,u,v){
   return {map,normalMap,roughnessMap};
 }
 
-export const [cotton,wool,veneer,oak]=await Promise.all([
+export const [cotton,wool,veneer,oak,linen,boucle,hide]=await Promise.all([
   surface([cottoncolor,cottonnormal,cottonrough],3,3),
   surface([woolcolor,woolnormal,woolrough],4,1),
   surface([veneercolor,veneernormal,veneerrough],1,1),
-  surface([oakcolor,oaknormal,oakrough],2.1,2.85)
+  surface([oakcolor,oaknormal,oakrough],2.1,2.85),
+  surface([linencolor,linennormal,linenrough],.68,.68),
+  surface([bouclecolor,bouclenormal,bouclerough],2.65,2.65),
+  surface([hidecolor,hidenormal,hiderough],2,2)
 ]);

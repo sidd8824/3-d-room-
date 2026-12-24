@@ -1,4 +1,4 @@
-import {cotton,wool,veneer} from '../scans.js';
+import {cotton,wool,veneer,linen,boucle,hide} from '../scans.js';
 import * as THREE from 'three';
 
 function makeCanvas(w, h) {
@@ -6,17 +6,6 @@ function makeCanvas(w, h) {
   c.width = w;
   c.height = h;
   return c;
-}
-
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function toTex(canvas, rx = 1, ry = 1, srgb = true) {
@@ -36,42 +25,20 @@ export function createFurnitureMaterials() {
     ...veneer, color:0x966d57, normalScale:new THREE.Vector2(.32,.32), roughness:.83, metalness:0,
   });
 
-  // 2. Soft Cream / Champagne Nappa Leather (fine pebbled sheen)
-  const lCol = makeCanvas(512, 512);
-  const lBmp = makeCanvas(512, 512);
-  {
-    const ctx = lCol.getContext('2d');
-    const bctx = lBmp.getContext('2d');
-    const r = mulberry32(4141);
-    ctx.fillStyle = '#d7c6b0';
-    ctx.fillRect(0, 0, 512, 512);
-    bctx.fillStyle = '#808080';
-    bctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 6000; i++) {
-      const x = r() * 512;
-      const y = r() * 512;
-      const v = 200 + Math.floor(r() * 24);
-      ctx.fillStyle = `rgba(${v}, ${v - 14}, ${v - 30}, 0.3)`;
-      ctx.fillRect(x, y, 2.5, 2.5);
-      const bv = 105 + Math.floor(r() * 50);
-      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bctx.fillRect(x, y, 2, 2);
-    }
-  }
   const creamLeather = new THREE.MeshStandardMaterial({
-    color:0xe7d8cc, map: toTex(lCol, 3, 3, true),
-    bumpMap: toTex(lBmp, 3, 3, false),
-    bumpScale: 0.008,
-    roughness: 0.56,
-    metalness: 0.03,
+    ...hide,color:0xf4dfc4,normalScale:new THREE.Vector2(.34,.34),roughness:.92,
   });
 
-  const beddingLinen = new THREE.MeshStandardMaterial({
-    ...cotton,color:0xfff9ec,normalScale:new THREE.Vector2(.42,.42),roughness:1,
-  });
-  const ribbedThrow = new THREE.MeshStandardMaterial({
-    ...wool,color:0xab9482,normalScale:new THREE.Vector2(.64,.64),roughness:1,
-  });
+  function textile(scan,color,strength,sheen) {
+    return new THREE.MeshPhysicalMaterial({
+      ...scan,color,normalScale:new THREE.Vector2(strength,strength),
+      roughness:1,sheen,sheenRoughness:.86,sheenColor:new THREE.Color(color),
+    });
+  }
+  const upholstery=textile(linen,0xffebd6,.48,.32);
+  const accent=textile(boucle,0xcbb194,.66,.38);
+  const beddingLinen=textile(cotton,0xfff9ec,.48,.24);
+  const ribbedThrow=textile(wool,0x938272,.72,.34);
 
   // 4. Brushed Champagne Gold Metallic Ribbon Trim (hero accent on every piece!)
   const brushedGold = new THREE.MeshStandardMaterial({
@@ -126,6 +93,7 @@ export function createFurnitureMaterials() {
     walnut,
     creamLeather,
     beddingLinen,
+    upholstery, accent,
     ribbedThrow,
     brushedGold,
     amberGlass,

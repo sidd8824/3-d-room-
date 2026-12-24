@@ -1,4 +1,4 @@
-import {furnishings, constrain, clearWalk} from './navigation.js';
+import {constrain, clearWalk} from './navigation.js';
 import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
 import { furnishRoom } from './furniture/roomSet.js';
@@ -177,7 +177,13 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 0.06, 2.40, 0.14, mats.darkWalnutMat, 1.28, 1.2, 6.12);
   addBox(suite, 0.018, 2.34, 0.02, mats.brushedBrassMat, 0.52, 1.2, 6.09, false);
   addBox(suite, 0.018, 2.34, 0.02, mats.brushedBrassMat, 1.02, 1.2, 6.09, false);
-  addBox(suite, 0.032, 0.32, 0.055, mats.brushedBrassMat, 1.15, 1.08, 6.07);
+  // Solid edge lippings, a rebated door leaf and projecting lever hardware.
+  for(const x of [.326,1.18]) addBox(suite,.013,2.34,.014,mats.darkBronzeFrame,x,1.20,6.09,false);
+  for(const y of [.207,2.193]) addBox(suite,.481,.011,.013,mats.brushedBrassMat,.77,y,6.09,false);
+  for(const y of [.914,1.058]) addLocalStrut(suite,1.106,y,6.096,1.106,y,6.072,.034,mats.brushedBrassMat);
+  addLocalStrut(suite,1.106,1.058,6.073,1.106,1.058,6.019,.014,mats.brushedBrassMat);
+  addLocalStrut(suite,1.118,1.058,6.019,.974,1.058,6.019,.012,mats.brushedBrassMat);
+  addBox(suite,.006,.019,.006,mats.darkBronzeFrame,1.106,.914,6.07,false);
 
   // NORTH OUTER WALL (Z = -0.10, X: 0..8.38) with Large Panoramic Picture Window (X: 0.62..3.46, Y: 0.56..2.84)
   addBox(suite, 0.71, CEIL_H, T, mats.wallPlasterMat, 0.255, CEIL_H * 0.5, -0.1);
@@ -294,6 +300,14 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   reflection.scale.copy(glass.scale);
   frame.remove(glass);
   frame.add(reflection);
+  const vanityFrame=suite.getObjectByName('suiteVanity');
+  const face=vanityFrame.getObjectByProperty('material',furniture.mirrorGlass);
+  if(face){
+    const panel=mirror(face.geometry,'bed');
+    panel.position.copy(face.position);
+    face.parent.add(panel);
+    face.removeFromParent();
+  }
 
   // A soft contact shadow below the recessed plinth.
   const shade = document.createElement('canvas');
@@ -403,7 +417,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   // 6. WALK-IN DRESSING ROOM ("DRESS" 12'-1" x 8'-3": X 4.70..8.38, Z 3.56..6.10)
   // =========================================================================
-  const wardrobes = buildWardrobes(suite, mats);
+  const wardrobes = buildWardrobes(suite, mats, furniture.upholstery);
   addBox(suite, 0.78, 2.22, 0.04, mats.brushedBrassMat, 5.32, 1.2, 3.58);
   const fullLength=mirror(new THREE.PlaneGeometry(.725,2.165),'dress');
   fullLength.position.set(5.32,1.2,3.604);
@@ -520,11 +534,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   ];
 
   // Exact CAD Wall & Fixed Architectural Collision AABBs
-  const furnitureBounds = furnishings.map(([x,X,z,Z,h]) =>
-    new THREE.Box3(new THREE.Vector3(x,0,z), new THREE.Vector3(X,h,Z)));
-  furnitureBounds.push(new THREE.Box3(new THREE.Vector3(.06,0,1.36),new THREE.Vector3(.68,.62,3.16)));
-  function clampWalkPosition(pos,previous) {
-    constrain(pos,previous);
+  function clampWalkPosition(pos,previous,overSeats=false) {
+    constrain(pos,previous,overSeats);
     const bay=wardrobes.active;
     if(bay && pos.x>4.65 && pos.z>3.55) {
       if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<.46) pos.z=Math.min(pos.z,4.96);
@@ -673,6 +684,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     views,
     wardrobes,
     walkableMeshes,
+    suite,
     clampWalkPosition,
     clearWalk,
     setCeilingVisible,
@@ -680,6 +692,5 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     setCircuit,
     setWestWallStyle,
     plant,
-    furnitureBounds,
   };
 }

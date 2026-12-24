@@ -1,3 +1,4 @@
+import {linen,boucle} from './scans.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import rugUrl from './textures/Rug.jpg';
@@ -24,8 +25,11 @@ for (const mesh of scene.children) {
 
 export function installArchitecture(suite, ceiling, mats) {
   const seat = mats.drapeCurtainMat.clone();
+  Object.assign(seat,linen);
+  seat.normalScale.set(.42,.42);
   seat.color.setHex(0xf7e5d2);
   const cushion = seat.clone();
+  Object.assign(cushion,boucle);
   cushion.color.setHex(0xb39575);
   const rugAO = mats.bedroomFloorMat.aoMap.clone();
   rugAO.repeat.set(3.36/4.52,3.45/6.12);

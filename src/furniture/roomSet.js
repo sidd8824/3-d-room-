@@ -45,5 +45,6 @@ export function furnishRoom(parent, materials, floor, rug) {
   vanity.position.set(.347,.003,4.914);
   stool.position.set(.985,.005,4.658);
   parent.add(ensemble, vanity, stool);
+  vanity.name="suiteVanity";
   return setBounce;
 }

@@ -1,3 +1,4 @@
+import {approach} from './approach.js';
 import { passage } from './passage.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -145,7 +146,7 @@ const world = buildMasterSuite(scene, mats, (bloomStrength) => {
   bloomPass.strength = bloomStrength * .31;
 });
 
-// --- CLICK-TO-WALK FLOOR RETICLE ---
+// --- SURFACE RETICLE ---
 const reticleGroup = new THREE.Group();
 const outerRing = new THREE.Mesh(
   new THREE.RingGeometry(0.14, 0.19, 32),
@@ -185,6 +186,7 @@ let scrollVel = 0;
 let eyeVel = 0;
 let transition = null;
 let walkGoal = null;
+let seated = false;
 
 let tourRunning = false;
 let tourIndex = 0;
@@ -237,6 +239,7 @@ function goToView(viewId, duration = 1.1) {
   reticleGroup.visible = false;
   markDirty(mode!==v.mode);
   world.wardrobes.close();
+  seated=false;
   activeViewId = v.id;
   walkGoal = null;
   eyeOffset = v.mode === "walk" ? v.pos[1] - EYE_H : 0;
@@ -291,21 +294,26 @@ function goToView(viewId, duration = 1.1) {
   transition = { startPos, endPos, startQuat, endQuat, elapsed: 0, duration, path };
 }
 
-function raycastFloor(clientX, clientY) {
-  ndc.x = (clientX / window.innerWidth) * 2 - 1;
-  ndc.y = -(clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(world.walkableMeshes, false);
-  if(mode==='walk' && hits.length){
-    if(!world.clearWalk(camera.position,hits[0].point)) return null;
-    const point = new THREE.Vector3();
-    for (const bounds of world.furnitureBounds) {
-      if (raycaster.ray.intersectBox(bounds,point) && camera.position.distanceTo(point)<hits[0].distance) return null;
-    }
-  }
-  if (!hits.length) return null;
-  if (hits[0].face && hits[0].face.normal.y < 0.5) return null;
-  return hits[0];
+// Pick the visible surface, including wall finishes, instead of aiming
+// through them at a hidden floor. Ignore decorative halos and contact decals.
+const picks=[];
+function collect(node) {
+  if(!node.visible) return;
+  if(node.isMesh && !(node.material.transparent && node.material.isMeshBasicMaterial)) picks.push(node);
+  for(const child of node.children) collect(child);
+}
+function raycastDestination(clientX,clientY) {
+  ndc.set(2*clientX/innerWidth-1,1-2*clientY/innerHeight);
+  raycaster.setFromCamera(ndc,camera);
+  if(mode==='orbit') return raycaster.intersectObjects(world.walkableMeshes,false)[0];
+  picks.length=0;
+  collect(world.suite);
+  const hit=raycaster.intersectObjects(picks,false)[0];
+  if(!hit || hit.point.z<-.2 || hit.point.x>8.6) return null;
+  const goal=approach(camera.position,hit.point,EYE_H+eyeOffset);
+  if(!goal) return null;
+  hit.goal=goal;
+  return hit;
 }
 
 const dom = renderer.domElement;
@@ -357,6 +365,7 @@ function interruptMove() {
     syncAnglesFromLookAt(camera.position,camera.position.clone().add(direction));
     eyeOffset=camera.position.y-EYE_H;
   }
+  if(walkGoal) seated=!world.clearWalk(camera.position,camera.position);
   transition=null;
   walkGoal=null;
   walkVel.set(0,0,0);
@@ -408,9 +417,13 @@ dom.addEventListener('pointermove', (e) => {
     dom.style.cursor='pointer';
     return;
   }
-  const hit = raycastFloor(e.clientX, e.clientY);
+  const hit = raycastDestination(e.clientX, e.clientY);
   if (hit) {
-    reticleGroup.position.set(hit.point.x, 0.025, hit.point.z);
+    const normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    reticleGroup.position.copy(hit.point).addScaledVector(normal,.012);
+    reticleGroup.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,normal);
+    reticleGroup.scale.setScalar(THREE.MathUtils.clamp(hit.distance*.14,.20,.86));
+    dom.title=hit.goal?.seat && !['walk','approach'].includes(hit.goal.label) ? 'View from the '+hit.goal.label : '';
     reticleGroup.visible = true;
     dom.style.cursor = 'pointer';
     markDirty();
@@ -438,12 +451,13 @@ dom.addEventListener('pointerup', (e) => {
       markDirty();
       return;
     }
-    const hit = raycastFloor(e.clientX, e.clientY);
+    const hit = raycastDestination(e.clientX, e.clientY);
     if (hit) {
-      const targetPos = new THREE.Vector3(hit.point.x, EYE_H + eyeOffset, hit.point.z);
-      world.clampWalkPosition(targetPos);
+      reticleGroup.visible=false;
+      const targetPos=hit.goal?.end ?? new THREE.Vector3(hit.point.x,EYE_H+eyeOffset,hit.point.z);
 
       if (mode === 'orbit') {
+        world.clampWalkPosition(targetPos);
         mode = 'walk';
         world.setCeilingVisible(true);
         markDirty(true);
@@ -461,12 +475,21 @@ dom.addEventListener('pointerup', (e) => {
           duration: 1.05,
         };
       } else {
-        // Floor clicks follow the validated straight segment.
+        // Maintain heading, gently raising a downward gaze for a seated view.
+        const pitchEnd=hit.goal.label==='bed' ? -.43 : hit.goal.seat ? -.15 : pitch;
+        // The vanity stool faces the mirror. Turn along the shortest arc.
+        const angle=Math.atan2(targetPos.x-.49,targetPos.z-5.2)-yaw;
+        const turn=hit.goal.label==='stool' ? Math.atan2(Math.sin(angle),Math.cos(angle)) : 0;
+        const distance=camera.position.distanceTo(targetPos);
+        seated=hit.goal.seat || seated;
+        targetPitch=pitch;
+        targetYaw=yaw;
         walkGoal = {
           start: camera.position.clone(),
           end: targetPos,
+          seated:hit.goal.seat, pitchStart:pitch, pitchEnd, yawStart:yaw, turn,
           elapsed: 0,
-          duration: THREE.MathUtils.clamp(camera.position.distanceTo(targetPos) / 1.65, 0.32, 3.5),
+          duration: THREE.MathUtils.clamp(.36+distance*.37,.42,2.35),
         };
       }
     }
@@ -812,9 +835,13 @@ function animate(now = performance.now()) {
   } else if (walkGoal) {
     walkGoal.elapsed += dt;
     const t = Math.min(1, walkGoal.elapsed / walkGoal.duration);
-    camera.position.lerpVectors(walkGoal.start, walkGoal.end, ease(t));
-    world.clampWalkPosition(camera.position);
-    if (t >= 1) walkGoal = null;
+    const glide=t*t*(3-2*t);
+    camera.position.lerpVectors(walkGoal.start,walkGoal.end,glide);
+    world.clampWalkPosition(camera.position,undefined,true);
+    yaw=targetYaw=walkGoal.yawStart+walkGoal.turn*glide;
+    pitch=targetPitch=THREE.MathUtils.lerp(walkGoal.pitchStart,walkGoal.pitchEnd,glide);
+    applyWalkRotation();
+    if(t>=1) {seated=walkGoal.seated; walkGoal=null;}
   } else if (mode === 'walk') {
     // Silky damped mouse/touch look inertia
     const dyaw = targetYaw - yaw;
@@ -859,8 +886,13 @@ function animate(now = performance.now()) {
         eyeOffset = THREE.MathUtils.clamp(eyeOffset + eyeVel * dt, -0.45, 0.55);
         camera.position.y = EYE_H + eyeOffset;
       }
-      world.clampWalkPosition(camera.position,previousPosition);
+      world.clampWalkPosition(camera.position,previousPosition,seated);
+      if(seated && world.clearWalk(camera.position,camera.position)) seated=false;
       moving = true;
+    }
+    if(!seated && Math.abs(camera.position.y-EYE_H-eyeOffset)>.001) {
+      camera.position.y=THREE.MathUtils.lerp(camera.position.y,EYE_H+eyeOffset,moveDamp);
+      moving=true;
     }
   } else if (mode === 'orbit') {
     if (!isDragging && tourRunning) targetOrbitTheta += dt * 0.25;
