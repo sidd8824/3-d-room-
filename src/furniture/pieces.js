@@ -1,3 +1,4 @@
+import {buildHeadboard} from './headboard.js';
 import { addDuvet, addRunner } from './bedding.js';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -198,55 +199,7 @@ export function buildWaveKingBed(mats) {
   g.name = 'Sculptural_Wave_King_Bed';
 
   section(g, 'headboard');
-  // 1. Asymmetrical Sweeping Walnut Headboard Outer Silhouette (X: -1.48..+1.48, Y: 0..1.66)
-  const hbShape = new THREE.Shape();
-  hbShape.moveTo(-1.26, 0.045);
-  hbShape.bezierCurveTo(-1.38, 0.65, -1.56, 1.32, -1.26, 1.6);
-  hbShape.bezierCurveTo(-0.88, 1.84, -0.25, 1.56, 0.35, 1.42);
-  hbShape.bezierCurveTo(0.88, 1.3, 1.38, 1.56, 1.48, 1.18);
-  hbShape.bezierCurveTo(1.56, 0.85, 1.34, 0.42, 1.24, 0.045);
-  hbShape.closePath();
-
-  const hbGeo = new THREE.ExtrudeGeometry(hbShape, {
-    depth: 0.14,
-    bevelEnabled: true,
-    bevelThickness: 0.035,
-    bevelSize: 0.035,
-    bevelSegments: 8,
-    curveSegments: 36,
-  });
-  const hbMesh = new THREE.Mesh(hbGeo, mats.walnut);
-  hbMesh.position.set(0, 0, -1.16);
-  g.add(hbMesh);
-
-  // Sweep the crown and the padded flutes along cubic profiles.
-  const profile=(a,b,c,d)=>new THREE.CubicBezierCurve(...[a,b,c,d].map(p=>new THREE.Vector2(...p)));
-  function panel(left,right,z,puff,mat) {
-    const geo=new THREE.PlaneGeometry(1,1,tour?26:56,tour?22:42);
-    const pos=geo.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const u=pos.getX(i)+.5,v=pos.getY(i)+.5;
-      const p=left.getPoint(v).lerp(right.getPoint(v),u);
-      const fullness=Math.pow(Math.sin(Math.PI*u)*Math.sin(Math.PI*v),.44);
-      geo.attributes.uv.setXY(i,p.x,p.y);
-      pos.setXYZ(i,p.x,p.y,z+fullness*puff);
-    }
-    geo.computeVertexNormals();
-    const fabric=mat.clone();fabric.side=THREE.DoubleSide;
-    g.add(new THREE.Mesh(geo,fabric));
-  }
-  const curves=[];
-  for(let k=0;k<=4;k++){
-    curves.push(profile([-.78+k*.206,.41],[-.62+k*.20,1.03],[-.84+k*.245,1.54-k*.085],[-1.228+.204*k,1.60-.044*k-.008*k*k]));
-    if(k)panel(curves[k-1],curves[k],-.978,.096,mats.creamLeather);
-  }
-  const crest=[[-1.27,1.59],[-.97,1.723],[-.42,1.654],[.36,1.466],[1.16,1.444],[1.405,1.28],[1.45,1.05]];
-  const lip=[[-1.27,1.59],[-.97,1.61],[-.42,1.454],[.36,1.207],[1.16,1.225],[1.375,1.17],[1.45,1.05]];
-  const spline=pts=>new THREE.CatmullRomCurve3(pts.map(([x,y])=>new THREE.Vector3(x,y,0)));
-  panel(spline(lip),spline(crest),-.969,.095,mats.creamLeather);
-  addGoldRibbon(g,lip.map(([x,y])=>[x,y,-.962]),.014,mats.brushedGold);
-  panel(profile([.01,.45],[.25,.91],[.99,1.12],[1.17,.5]),profile([.01,.45],[.32,.44],[.85,.45],[1.17,.5]),-.975,.12,mats.creamLeather);
-  panel(profile([-1.25,.41],[-1.31,.94],[-1.47,1.37],[-1.31,1.54]),profile([-.98,.41],[-.98,1.05],[-1.42,1.33],[-1.31,1.54]),-.977,.057,mats.creamLeather);
+  buildHeadboard(g,mats);
 
   section(g, 'platform');
   const baseWalnut=new THREE.Mesh(makeRoundedSlabGeo(2.10,.35,2.18,.128),mats.walnut);
