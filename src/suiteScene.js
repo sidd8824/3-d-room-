@@ -293,20 +293,65 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   dresser.add(plant);
   suite.add(dresser);
 
-  // Limit secondary passes to the current room and avoid nested mirrors.
+  // Fit the reflection camera to the visible glass. This keeps the small
+  // bedroom mirrors sharp without drawing the whole suite into each texture.
   let reflecting=false;
   function mirror(geometry,room) {
+    const bedroom=room==='bed';
+    geometry.computeBoundingBox();
+    const bounds=geometry.boundingBox;
+    const wide=bounds.max.x-bounds.min.x>bounds.max.y-bounds.min.y;
     const panel=new Reflector(geometry,{
-      color:0x888684, textureWidth:room==='bed'?640:896, textureHeight:room==='bed'?480:640, multisample:0, clipBias:.001
+      color:0x888684, textureWidth:bedroom?(wide?896:448):896,
+      textureHeight:bedroom?(wide?448:896):640, multisample:0, clipBias:.001
     });
     const draw=panel.onBeforeRender.bind(panel);
-    let ready=false;
+    const localToClip=new THREE.Matrix4();
+    const point=new THREE.Vector4();
+    const view=new THREE.PerspectiveCamera();
+    const crop=new THREE.Matrix4();
+    const target=panel.getRenderTarget();
+    function fitMirror(cam) {
+      target.scissorTest=false;
+      localToClip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).multiply(panel.matrixWorld);
+      let left=1,right=-1,bottom=1,top=-1;
+      for(const corner of [bounds.min,bounds.max]){
+        for(const y of [bounds.min.y,bounds.max.y]){
+          point.set(corner.x,y,0,1).applyMatrix4(localToClip);
+          // A plane crossing the eye needs the full frustum.
+          if(point.w<=0) return cam;
+          const x=-point.x/point.w, v=point.y/point.w;
+          left=Math.min(left,x); right=Math.max(right,x);
+          bottom=Math.min(bottom,v); top=Math.max(top,v);
+        }
+      }
+      left=Math.max(-1,left); right=Math.min(1,right);
+      bottom=Math.max(-1,bottom); top=Math.min(1,top);
+      if(left>=right || bottom>=top) return null;
+      // Reflector reverses horizontal coordinates. Pad the crop for filtering
+      // and limit magnification for distant mirrors.
+      const w=Math.max(.32,right-left+.025), h=Math.max(.32,top-bottom+.025);
+      // At the edge of the screen a sliver of mirror can be only a few
+      // pixels across. Skip shading the unused margins, keeping a filter guard.
+      const dx=Math.max(0,Math.floor(target.width*(1-(right-left)/w)/2)-3);
+      const dy=Math.max(0,Math.floor(target.height*(1-(top-bottom)/h)/2)-3);
+      target.scissor.set(dx,dy,target.width-2*dx,target.height-2*dy);
+      target.scissorTest=true;
+      crop.set(2/w,0,0,-(right+left)/w, 0,2/h,0,-(top+bottom)/h, 0,0,1,0, 0,0,0,1);
+      view.matrixWorld.copy(cam.matrixWorld);
+      view.far=cam.far;
+      view.near=cam.near;
+      view.projectionMatrix.multiplyMatrices(crop,cam.projectionMatrix);
+      return view;
+    }
     panel.onBeforeRender=(renderer,scn,cam)=>{
-      if(reflecting || scn.overrideMaterial || (ready && scn.userData.moving && room==='bed')) return;
+      if(reflecting || scn.overrideMaterial) return;
       const {x,z}=cam.position;
-      if(ready && (room==='bed' ? x>4.95 : x<4.25 || (room==='bath'?z>3.65:z<3.38))) return;
+      if(bedroom ? x>4.95 : x<4.25 || (room==='bath'?z>3.65:z<3.38)) return;
+      const source=bedroom ? fitMirror(cam) : cam;
+      if(!source) return;
       reflecting=true;
-      try { draw(renderer,scn,cam); ready=true; }
+      try { draw(renderer,scn,source); }
       finally { reflecting=false; }
     };
     return panel;
@@ -367,8 +412,13 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     addBox(westWalnut, 0.03, 3.02, 0.024, mats.warmCoveGlow, 0.029, 1.64, 3.36, false);
     for (const [zStart, zEnd] of [[0.46, 1.12], [3.4, 4.06]]) {
       addBox(westWalnut, 0.032, 3.08, zEnd - zStart, backing, 0.016, 1.64, (zStart + zEnd) * 0.5);
+      // Cap the exposed ends of both slatted panels at the plaster return.
+      for(const z of [zStart-.004,zEnd+.004]){
+        addBox(westWalnut,.045,3.08,.008,reed,.0225,1.64,z,false);
+        addBox(westWalnut,.006,3.08,.008,mats.brushedBrassMat,.045,1.64,z,false);
+      }
       for (let fz = zStart + 0.03; fz <= zEnd - 0.02; fz += 0.033) {
-        const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.06, 12), reed);
+        const flute = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.06, 24), reed);
         flute.position.set(0.032, 1.64, fz);
         const uv=flute.geometry.attributes.uv;
         for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getY(i),fz+.085*uv.getX(i));
