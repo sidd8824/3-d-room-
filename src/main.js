@@ -73,6 +73,8 @@ const ArchPhotoGradeShader = {
       c *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(c, tex.a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
@@ -111,7 +113,8 @@ container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xebe4da);
-scene.environment = await loadVillaEnvironment(renderer);
+const environment = loadVillaEnvironment(renderer);
+const materials = createSuiteMaterials(Math.min(16,renderer.capabilities.getMaxAnisotropy()));
 scene.environmentRotation.y = Math.PI * 0.65;
 scene.environmentIntensity = 0.42;
 
@@ -151,6 +154,8 @@ n8aoPass.configuration.aoSamples = 12;
 n8aoPass.configuration.denoiseSamples = 6;
 n8aoPass.configuration.denoiseRadius = 8;
 n8aoPass.configuration.halfRes = true;
+// The short contact radius needs local depth only, not a far-depth pyramid.
+n8aoPass.configuration.depthMips = false;
 
 // Half-res HDR bloom (4x faster, identical wide glow)
 const bloomPass = new UnrealBloomPass(
@@ -160,19 +165,21 @@ const bloomPass = new UnrealBloomPass(
   1.12
 );
 const gradePass = new ShaderPass(ArchPhotoGradeShader);
-const outputPass = new OutputPass();
-
 
 composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
 bloomPass.setSize(Math.floor(innerWidth*pixelRatio*.5),Math.floor(innerHeight*pixelRatio*.5));
 composer.addPass(gradePass);
-composer.addPass(outputPass);
-if (!n8aoPass.beautyRenderTarget.samples) composer.addPass(new SMAAPass());
+// When grading directly to the screen Three applies ACES and sRGB in that
+// shader. SMAA requires a separate display-space intermediate on fallback GPUs.
+if (!n8aoPass.beautyRenderTarget.samples) {
+  composer.addPass(new OutputPass());
+  composer.addPass(new SMAAPass());
+}
 
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
-const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
-const mats = await createSuiteMaterials(maxAniso);
+const [env,mats] = await Promise.all([environment,materials]);
+scene.environment = env;
 const world = buildMasterSuite(scene, mats, (bloomStrength) => {
   bloomPass.strength = bloomStrength * .31;
 });
@@ -193,6 +200,8 @@ reticleGroup.add(outerRing, innerDot);
 reticleGroup.visible = false;
 reticleGroup.renderOrder = 999;
 scene.add(reticleGroup);
+scene.userData.reticle = reticleGroup;
+scene.userData.reflectionVersion = 0;
 
 // --- NAVIGATION STATE ---
 let mode = 'walk';
@@ -259,9 +268,10 @@ function applyOrbitCamera() {
 let needsRender = true;
 let settleAt = 0;
 let lastHoverRayMs = 0;
-function markDirty(rebakeShadows = false) {
+function markDirty(rebakeShadows = false, refreshMirrors = rebakeShadows) {
   needsRender = true;
   if (rebakeShadows) renderer.shadowMap.needsUpdate = true;
+  if (refreshMirrors) scene.userData.reflectionVersion++;
 }
 
 function goToView(viewId, duration = 1.1) {
@@ -375,7 +385,7 @@ function syncStorage() {
   for(const btn of drawers) btn.setAttribute('aria-pressed',String(bay?.drawer===Number(btn.dataset.drawer)));
 }
 for(const btn of drawers) btn.onclick=()=>wardrobes.toggleDrawer(Number(btn.dataset.drawer));
-clothes.onclick=()=>{wardrobes.toggleClothes();markDirty()};
+clothes.onclick=()=>{wardrobes.toggleClothes();markDirty(false,true)};
 document.getElementById('shut').onclick=()=>wardrobes.close();
 
 function storageHit(e) {
@@ -697,7 +707,7 @@ document.querySelectorAll('[data-circuit]').forEach((btn) => {
     const isNowOn = !btn.classList.contains('active');
     btn.classList.toggle('active', isNowOn);
     world.setCircuit(btn.dataset.circuit, isNowOn);
-    markDirty();
+    markDirty(false,true);
     showToast(`${btn.textContent.trim()}: ${isNowOn ? 'ON' : 'OFF'}`);
   });
 });
@@ -708,7 +718,7 @@ document.querySelectorAll('[data-onyx]').forEach((btn) => {
     document.querySelectorAll('[data-onyx]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     mats.setOnyxTone(btn.dataset.onyx);
-    markDirty();
+    markDirty(false,true);
     showToast(`Onyx Glow: ${btn.textContent.trim()}`);
   });
 });
@@ -719,7 +729,7 @@ document.querySelectorAll('[data-floor]').forEach((btn) => {
     document.querySelectorAll('[data-floor]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     mats.setFloorFinish(btn.dataset.floor);
-    markDirty();
+    markDirty(false,true);
     showToast(`Floor: ${btn.textContent.trim()}`);
   });
 });
@@ -787,6 +797,7 @@ function updateMinimapMarker() {
 }
 
 function resizeView() {
+  scene.userData.reflectionVersion++;
   const w = window.innerWidth;
   const h = window.innerHeight;
   const pr = renderScale(w,h);
@@ -960,7 +971,10 @@ function animate(now = performance.now()) {
   }
 
   syncStorage();
-  if(wardrobes.update(dt)) moving=true;
+  if(wardrobes.update(dt)) {
+    moving=true;
+    scene.userData.reflectionVersion++;
+  }
 
   // Single unified pipeline: ZERO colour/brightness/AO/bloom fluctuation between moving & still!
   if (moving) {
@@ -984,3 +998,4 @@ function animate(now = performance.now()) {
 }
 
 animate();
+document.getElementById('startup').remove();

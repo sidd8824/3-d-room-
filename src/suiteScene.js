@@ -311,7 +311,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     const view=new THREE.PerspectiveCamera();
     const crop=new THREE.Matrix4();
     const target=panel.getRenderTarget();
+    // A planar reflection depends on eye position, not gaze direction.
+    // Reuse only complete captures. Clipped views, steps and edits redraw.
+    const eye=new THREE.Vector3();
+    let complete=false, version=-1;
     function fitMirror(cam) {
+      complete=false;
       target.scissorTest=false;
       localToClip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).multiply(panel.matrixWorld);
       let left=1,right=-1,bottom=1,top=-1;
@@ -325,9 +330,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
           bottom=Math.min(bottom,v); top=Math.max(top,v);
         }
       }
-      left=Math.max(-1,left); right=Math.min(1,right);
-      bottom=Math.max(-1,bottom); top=Math.min(1,top);
-      if(left>=right || bottom>=top) return null;
+      if(left>=1 || right<=-1 || bottom>=1 || top<=-1) return null;
+      complete=left>=-1.5 && right<=1.5 && bottom>=-1.5 && top<=1.5;
+      if(!complete) {
+        left=Math.max(-1,left); right=Math.min(1,right);
+        bottom=Math.max(-1,bottom); top=Math.min(1,top);
+      }
       // Reflector reverses horizontal coordinates. Pad the crop for filtering
       // and limit magnification for distant mirrors.
       const w=Math.max(.32,right-left+.025), h=Math.max(.32,top-bottom+.025);
@@ -348,11 +356,21 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
       if(reflecting || scn.overrideMaterial) return;
       const {x,z}=cam.position;
       if(bedroom ? x>4.95 : x<4.25 || (room==='bath'?z>3.65:z<3.38)) return;
+      if(complete && version===scn.userData.reflectionVersion && eye.equals(cam.position)) return;
       const source=bedroom ? fitMirror(cam) : cam;
       if(!source) return;
       reflecting=true;
-      try { draw(renderer,scn,source); }
-      finally { reflecting=false; }
+      const pointer=scn.userData.reticle;
+      const visible=pointer.visible;
+      pointer.visible=false;
+      try {
+        draw(renderer,scn,source);
+        eye.copy(cam.position);
+        version=scn.userData.reflectionVersion;
+      } finally {
+        pointer.visible=visible;
+        reflecting=false;
+      }
     };
     return panel;
   }

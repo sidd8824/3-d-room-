@@ -16,3 +16,9 @@ A standalone WebGL architectural walkthrough built to exact CAD dimensions:
 npm install
 npm run build
 ```
+
+The root `index.html` includes all tour assets and opens directly from disk.
+For hosting, serve the entire generated `public/` directory over HTTP. Its
+`index.html` loads a versioned script, textures and compressed geometry from
+`assets/`. Vercel caches these content-hashed files across visits. Keep the
+HTML outside the immutable cache rule so new releases can update asset URLs.

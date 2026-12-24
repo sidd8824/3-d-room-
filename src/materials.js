@@ -29,6 +29,7 @@ function finalizeTex(canvas, rx = 1, ry = 1, isColor = true, maxAniso = 8) {
 function loadImage(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = url;
@@ -91,26 +92,27 @@ function derivePBRMaps(img, opts = {}) {
     eImg = eCtx.createImageData(W, H);
   }
 
-  const at = (x, y) => lum[((y + H) % H) * W + ((x + W) % W)];
+  // Wrap at the texture seam once per row/column, outside the Sobel taps.
+  // The onyx emission curves depend on luminance alone.
+  const emission = extractOnyxEmissive ? new Float32Array(4097*2) : null;
+  if (emission) for(let i=0;i<=4096;i++) {
+    emission[2*i]=Math.pow(Math.max(0,(i/4096-.64)/.36),2.15);
+    emission[2*i+1]=Math.pow(Math.max(0,(i/4096-.44)/.56),2.6);
+  }
 
   for (let y = 0; y < H; y++) {
+    const above=(y===0?H-1:y-1)*W, below=(y===H-1?0:y+1)*W, row=y*W;
     for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      const p = i * 4;
-
-      const tl = at(x - 1, y - 1);
-      const t = at(x, y - 1);
-      const tr = at(x + 1, y - 1);
-      const l = at(x - 1, y);
-      const r = at(x + 1, y);
-      const bl = at(x - 1, y + 1);
-      const b = at(x, y + 1);
-      const br = at(x + 1, y + 1);
+      const i=row+x, p=i*4;
+      const prev=x===0?W-1:x-1, next=x===W-1?0:x+1;
+      const tl=lum[above+prev], t=lum[above+x], tr=lum[above+next];
+      const l=lum[row+prev], r=lum[row+next];
+      const bl=lum[below+prev], b=lum[below+x], br=lum[below+next];
 
       const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * normalStrength;
       const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * normalStrength;
       const dz = 1.0;
-      const invLen = 1 / Math.hypot(dx, dy, dz);
+      const invLen = 1 / Math.sqrt(dx*dx + dy*dy + dz*dz);
 
       nImg.data[p] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
       nImg.data[p + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
@@ -132,8 +134,9 @@ function derivePBRMaps(img, opts = {}) {
         const cb = src[p + 2] / 255;
         const warmLum = cr * 0.56 + cg * 0.36 + cb * 0.08;
         const warmth = Math.max(0, cr - cb * 0.9);
-        const core = Math.pow(Math.max(0, (warmLum - 0.64) / 0.36), 2.15);
-        const halo = Math.pow(Math.max(0, (warmLum - 0.44) / 0.56), 2.6) * (0.35 + warmth * 0.85);
+        const curve = 2*Math.round(warmLum*4096);
+        const core = emission[curve];
+        const halo = emission[curve+1] * (0.35 + warmth * 0.85);
         eImg.data[p] = Math.min(255, Math.round((core * 1.15 + halo * 0.42) * 255));
         eImg.data[p + 1] = Math.min(255, Math.round((core * 0.84 + halo * 0.24) * 255));
         eImg.data[p + 2] = Math.min(255, Math.round((core * 0.36 + halo * 0.06) * 255));

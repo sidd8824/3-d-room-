@@ -4,10 +4,15 @@ import * as THREE from 'three';
 import rugUrl from './textures/Rug.jpg';
 import geometry from './textures/architecture.glb';
 
-// Keep the meshes embedded so the HTML also works directly from disk.
-const unpacked = new Blob([geometry]).stream().pipeThrough(new DecompressionStream('gzip'));
+// Stream the web asset through the same decoder as the embedded offline bytes.
+async function loadGeometry() {
+  const source = typeof geometry === 'string' ? await fetch(geometry) : new Response(geometry);
+  if (!source.ok) throw new Error('Architecture download failed ('+source.status+')');
+  const stream = source.body.pipeThrough(new DecompressionStream('gzip'));
+  return new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(), '');
+}
 const [{scene}, rugMap] = await Promise.all([
-  new Response(unpacked).arrayBuffer().then(data => new GLTFLoader().parseAsync(data, '')),
+  loadGeometry(),
   new THREE.TextureLoader().loadAsync(rugUrl),
 ]);
 rugMap.colorSpace = THREE.SRGBColorSpace;

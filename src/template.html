@@ -13,6 +13,13 @@
     color: #f6f2eb;
     user-select: none; -webkit-user-select: none;
   }
+  #startup {
+    position:fixed; inset:0; z-index:100; display:grid; place-content:center;
+    gap:12px; text-align:center; background:#191510; color:#f6efe5;
+  }
+  #startup strong { font:32px Georgia,serif; }
+  #startup span { color:#d6bc92; font-size:14px; }
+  #startup button { padding:10px; color:inherit; background:none; border:1px solid #a9926c; cursor:pointer; }
   #viewport { position: fixed; inset: 0; width: 100%; height: 100%; }
   #viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
@@ -180,6 +187,21 @@
 </style>
 </head>
 <body>
+  <div id="startup">
+    <strong>Villa 512</strong>
+    <span role="status">Loading the suite…</span>
+    <button hidden onclick="location.reload()">Retry</button>
+  </div>
+  <script>
+    function loadFailed() {
+      const panel = document.getElementById('startup');
+      if (!panel) return;
+      panel.querySelector('span').textContent = 'Could not open the 3D tour. Check your connection and WebGL support.';
+      panel.querySelector('button').hidden = false;
+    }
+    window.addEventListener('error', loadFailed);
+    window.addEventListener('unhandledrejection', loadFailed);
+  </script>
   <div id="viewport"></div>
 
   <div id="scene-badge">Villa 512 · <span>A · Onyx Wave</span> · Master Bedroom</div>
