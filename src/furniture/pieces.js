@@ -5,6 +5,8 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // Keep the standalone product studio at full tessellation.
 const tour = import.meta.env?.ROOM_TOUR === true;
 
+const pillowFabrics=new WeakMap();
+
 // Two gently pinched cloth panels meet at a sewn perimeter.
 function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   const group=new THREE.Group();
@@ -13,6 +15,21 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   const edge=[];
   const phase=x*17+z*11;
   group.rotation.y=.054*Math.sin(phase);
+  // The lower edge sits in the duvet, shading both the piping and the cloth.
+  const fabric=pillowFabrics.get(mat) || mat.clone();
+  fabric.vertexColors=true;
+  pillowFabrics.set(mat,fabric);
+  function contact(geo) {
+    const p=geo.attributes.position;
+    const shades=new THREE.BufferAttribute(new Float32Array(3*p.count),3);
+    for(let i=0;i<p.count;i++){
+      const height=p.getY(i)+y;
+      const light=.57+.43*THREE.MathUtils.smoothstep(height,.69,.87);
+      shades.setXYZ(i,light,light,light);
+    }
+    geo.setAttribute('color',shades);
+    return new THREE.Mesh(geo,fabric);
+  }
   for(const side of [-1,1]){
     const geo=new THREE.PlaneGeometry(2,2,tour?42:64,tour?28:44);
     const p=geo.attributes.position;
@@ -40,9 +57,9 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
       for(let i=h;i>0;i--)edge.push(new THREE.Vector3().fromBufferAttribute(p,(w+1)*i));
     }
     geo.computeVertexNormals();
-    group.add(new THREE.Mesh(geo,mat));
+    group.add(contact(geo));
   }
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?96:240,.003,tour?4:6,true),mat));
+  group.add(contact(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?128:240,.003,tour?5:6,true)));
   g.add(group);
 }
 

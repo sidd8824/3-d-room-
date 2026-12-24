@@ -192,7 +192,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
   }
   stone.putImageData(pixels,0,0);
   const onyxPBR = derivePBRMaps(slab, {
-    maxDim: 1280,
+    maxDim: 2048,
     normalStrength: .45,
     roughMin: 0.38,
     roughMax: 0.56,
@@ -425,7 +425,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
     ctx.fillStyle = '#3e3e3e';
     ctx.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y++) {
-      const v = 88 + Math.floor(r() * 35);
+      const v = 101 + Math.floor(r() * 27);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(0, y, 512, 1);
     }
@@ -465,17 +465,36 @@ export async function createSuiteMaterials(maxAniso = 8) {
     envMapIntensity: 1.65,
   });
 
-  // 8. CRYSTAL WAVE CHANDELIER (Fast High-Specular Sparkling Faceted Glass!)
-  const crystalRodMat = new THREE.MeshStandardMaterial({
-    color: 0xc29268,
-    emissive: new THREE.Color(0xffc781),
-    emissiveIntensity: 0.34,
-    roughness: 0.05,
-    metalness: 0.22,
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-    envMapIntensity: 2.5,
+  // Each crystal is only a few pixels wide in the overview. Use broad
+  // window reflections instead of point highlights on hundreds of facets.
+  const crystalRodMat = new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{lamp:{value:.48}},
+    vertexShader:`
+      varying vec3 direction;
+      varying vec3 facet;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        direction=-p.xyz;
+        facet=normalMatrix*normal;
+        gl_Position=projectionMatrix*p;
+      }
+    `,
+    fragmentShader:`
+      varying vec3 direction;
+      varying vec3 facet;
+      uniform float lamp;
+      void main(){
+        vec3 n=normalize(facet), v=normalize(direction);
+        vec3 r=normalize(vec3(vec4(reflect(-v,n),0.)*viewMatrix));
+        float edge=pow(max(0.,1.-abs(dot(n,v))),3.);
+        float sky=smoothstep(.42,.98,-r.z);
+        float gold=smoothstep(.2,.95,r.y);
+        vec3 c=vec3(.14,.093,.062)+vec3(.70,.49,.29)*(lamp+.55*gold)
+              +vec3(.74,.74,.69)*sky+edge*vec3(.36,.3,.24);
+        gl_FragColor=vec4(c,.29+.24*edge+.10*sky);
+      }
+    `,
   });
 
   const crystalTipMat = new THREE.MeshStandardMaterial({
@@ -688,7 +707,7 @@ export async function createSuiteMaterials(maxAniso = 8) {
   }
 
   function setChandelierEmissive(on, moodBoost = 1.0) {
-    crystalRodMat.emissiveIntensity = on ? 0.14 * moodBoost : 0.01;
+    crystalRodMat.uniforms.lamp.value = on ? .52 * moodBoost : .01;
     crystalTipMat.emissiveIntensity = on ? 0.41 * moodBoost : 0.01;
     chandelierDiffuserMat.emissiveIntensity = on ? 0.55 * moodBoost : 0.03;
     if (on) chandelierBulbMat.color.setRGB(2.4 * moodBoost, 1.7 * moodBoost, 0.86 * moodBoost);

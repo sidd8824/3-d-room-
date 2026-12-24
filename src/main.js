@@ -29,7 +29,7 @@ const ArchPhotoGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uVignette: { value: 0.22 },
-    uContrast: { value: 1.012 },
+    uContrast: { value: 1.015 },
     uWarmth: { value: 0.01 },
   },
   vertexShader: `
@@ -47,7 +47,16 @@ const ArchPhotoGradeShader = {
     varying vec2 vUv;
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 c = tex.rgb;
+      // Restore local textile contrast only where the neighbouring luminance
+      // is close. Limit the correction at silhouettes to prevent bright rims.
+      vec2 stepUV=1.0/vec2(textureSize(tDiffuse,0));
+      vec3 across=texture2D(tDiffuse,vUv+vec2(stepUV.x,0.)).rgb+
+                  texture2D(tDiffuse,vUv-vec2(stepUV.x,0.)).rgb;
+      vec3 along=texture2D(tDiffuse,vUv+vec2(0.,stepUV.y)).rgb+
+                 texture2D(tDiffuse,vUv-vec2(0.,stepUV.y)).rgb;
+      vec3 detail=tex.rgb-.25*(across+along);
+      float diff=length(detail)/(.08+length(tex.rgb));
+      vec3 c=tex.rgb+.24*detail*(1.-smoothstep(.05,.24,diff));
 
       // Subtle warm golden-hour color harmony in midtones/highlights
       c.r *= (1.0 + uWarmth);
@@ -73,8 +82,22 @@ const renderer = new THREE.WebGLRenderer({
   antialias: false,
   powerPreference: 'high-performance',
 });
-// Cap pixel budget (~1.95M px with SMAA) so ONE unified HDR+AO+Bloom pipeline runs smoothly with ZERO colour fluctuation!
-const pixelRatio = Math.min(window.devicePixelRatio, 1.35, Math.sqrt(1950000 / (innerWidth * innerHeight)));
+// Size once per viewport, never in response to camera motion.
+// Draw near opaque surfaces first. This lets the GPU skip fragment shading
+// for the walls, cabinet interiors and fittings behind them.
+renderer.setOpaqueSort((a,b)=>a.groupOrder-b.groupOrder || a.renderOrder-b.renderOrder ||
+  a.z-b.z || a.id-b.id);
+const gl = renderer.getContext();
+const mobile = matchMedia('(pointer: coarse)').matches;
+const budgets=mobile ? {smooth:1450000,high:2150000,ultra:3200000}
+                     : {smooth:1950000,high:3000000,ultra:5700000};
+let quality='high';
+function renderScale(w,h) {
+  const scale = Math.min(Math.max(devicePixelRatio,quality==='ultra'?2:quality==='high'?1.35:1),2.25,
+    Math.sqrt(budgets[quality]/(w*h)),renderer.capabilities.maxTextureSize/Math.max(w,h));
+  return scale;
+}
+const pixelRatio = renderScale(innerWidth,innerHeight);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -83,7 +106,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.89;
+renderer.toneMappingExposure = 0.85;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -111,33 +134,41 @@ composer.setSize(window.innerWidth, window.innerHeight);
 
 // Single unified render pipeline for BOTH moving and still frames -> ZERO colour/brightness/AO fluctuation!
 const n8aoPass = new N8AOPass(scene, camera, window.innerWidth, window.innerHeight);
+// The scene is rasterized into the N8AO beauty buffer. Multisampling the
+// composer's fullscreen passes would miss the geometry and waste bandwidth.
+const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
+const depthSamples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+n8aoPass.beautyRenderTarget.samples = Array.from(supported||[])
+  .filter(n=>n<=4 && depthSamples?.includes(n)).sort((a,b)=>b-a)[0] || 0;
 n8aoPass.configuration.gammaCorrection = false;
+n8aoPass.autoDetectTransparency = false;
 // Short, well-filtered contact shadows keep broad walls free of screen-space noise.
 n8aoPass.configuration.aoRadius = 0.17;
 n8aoPass.configuration.distanceFalloff = 1.15;
-n8aoPass.configuration.intensity = 0.88;
+n8aoPass.configuration.intensity = 1.05;
 n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
 n8aoPass.configuration.aoSamples = 12;
 n8aoPass.configuration.denoiseSamples = 6;
-n8aoPass.configuration.denoiseRadius = 12;
+n8aoPass.configuration.denoiseRadius = 8;
 n8aoPass.configuration.halfRes = true;
 
 // Half-res HDR bloom (4x faster, identical wide glow)
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
+  new THREE.Vector2(1,1),
   0.24,
   0.54,
   1.12
 );
 const gradePass = new ShaderPass(ArchPhotoGradeShader);
 const outputPass = new OutputPass();
-const smaaPass = new SMAAPass();
+
 
 composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
+bloomPass.setSize(Math.floor(innerWidth*pixelRatio*.5),Math.floor(innerHeight*pixelRatio*.5));
 composer.addPass(gradePass);
 composer.addPass(outputPass);
-composer.addPass(smaaPass);
+if (!n8aoPass.beautyRenderTarget.samples) composer.addPass(new SMAAPass());
 
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
 const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -755,10 +786,10 @@ function updateMinimapMarker() {
   );
 }
 
-window.addEventListener('resize', () => {
+function resizeView() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio, 1.35, Math.sqrt(1950000 / (w * h)));
+  const pr = renderScale(w,h);
   const reframe = ['dresser','onyx_wall','room_wide'].includes(activeViewId) && (camera.aspect<.9)!==(w/h<.9);
   camera.aspect = w / h;
   camera.fov=roomFov(camera.aspect);
@@ -768,8 +799,19 @@ window.addEventListener('resize', () => {
   renderer.setSize(w, h);
   composer.setPixelRatio(pr);
   composer.setSize(w, h);
-  bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+  bloomPass.setSize(Math.max(1, Math.floor(w * pr * 0.5)), Math.max(1, Math.floor(h * pr * 0.5)));
   markDirty();
+}
+window.addEventListener('resize',resizeView);
+const qualityButtons=document.querySelectorAll('[data-quality]');
+for(const button of qualityButtons) button.addEventListener('click',()=>{
+  quality=button.dataset.quality;
+  for(const option of qualityButtons){
+    option.classList.toggle('active',button===option);
+    option.setAttribute('aria-pressed',String(button===option));
+  }
+  resizeView();
+  showToast(renderer.domElement.width+' × '+renderer.domElement.height+' pixels');
 });
 
 // Open on the complete bed setting unless a view is requested.

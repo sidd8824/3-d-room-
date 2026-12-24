@@ -22,20 +22,34 @@ function duvetPoint(u, v) {
   const ripple = edge*(nx*nx*pleat + nz*nz*foot + abs(nx*nz)*corner*2);
   // Drape past the rounded platform where the side and foot folds meet.
   const cornerEase = ease(length,.25,.43)*abs(nx*nz)*2;
-  const reach = .168*sin(bend)+.17*fall+ripple+.128*cornerEase;
+  // The hem clears the timber rail. At the foot it falls in longer
+  // gathers, with a rounded transition into the mitred side corners.
+  const drape=ease(length,.12,.35);
+  const fold=sin(12*x+.7*sin(5*x)+4*z)+.42*sin(27*x-3*z);
+  const reach = .168*sin(bend)+.17*fall+ripple+.118*cornerEase
+    +drape*(.022+.041*nz*nz+.018*nz*fold);
   const loft = ease(z,-.52,-.08);
-  const wave = .008*sin(9*x+6*z)+.005*cos(17*z-7*x)+.003*sin(28*x+13*z);
+  const wave = .008*sin(9*x+6*z)+.005*cos(17*z-7*x)+.003*sin(28*x+13*z)
+    + .015*puff((x+.52-.28*z)/.09)*puff((z-.83)/.31)
+    - .009*puff((x+.42-.28*z)/.07)*puff((z-.88)/.24)
+    + .012*puff((z+.1-.16*x)/.045)*puff((x-.48)/.39);
   const crease = .013*puff((z-.73+.14*x+.065*sin(5*x))/.047)
     -.006*puff((z-.79+.14*x+.065*sin(5*x))/.024);
-  const y = .666 + loft*(.055+wave+crease) - .168*(1-cos(bend))-fall
+  const gather=(.018*puff((z-.86-.12*x)/.09)-.009*puff((z-.78-.12*x)/.055))
+    *puff((x+.35)/.49);
+  const compression=ease(z,-.08,.10)*(1-ease(z,.60,.72));
+  const y = .666 + loft*(.055+wave+crease+gather) - .168*(1-cos(bend))-fall
+    - drape*(.078*nz*nz+.022*nx*nx-.019*nz*fold)*(1-.83*cornerEase)
     + edge*(.009*sin(12*x+13*z)+.004*cos(31*z));
-  return new THREE.Vector3(x+nx*(reach-length),y,z+nz*(reach-length));
+  return new THREE.Vector3(x+nx*(reach-length-.011*compression*drape),y-.005*compression,z+nz*(reach-length));
 }
 
 // Baked cloth positions, 87 columns by 37 rows. The trim samples the same edge.
 function runnerPoint(u,v) {
   const [x,y,z]=settled[Math.round(v*36)*87+Math.round(u*86)];
-  const clearance = Math.sign(x)*Math.max(0,1078-Math.abs(x))*ease(500-y,0,170);
+  // Follow the extra loft over each rail without flattening the simulated folds.
+  const clearance = Math.sign(x)*(23*ease(695-y,0,140)
+    +Math.max(0,1078-Math.abs(x))*ease(500-y,0,170));
   return new THREE.Vector3((x+clearance)/1000,y/1000+.004,z/1000);
 }
 
@@ -52,8 +66,8 @@ function sheet(group,material,point,width,height,hem) {
     position.setXYZ(i,p.x,p.y,p.z);
     // Soft occlusion where the pillows compress the linen and the runner overlaps.
     const shade = point===duvetPoint
-      ? 1-.32*puff((p.z+.38)/.215)*puff(p.x/.88)
-         -.19*ease(p.z,-.045,.12)*(1-ease(p.z,.54,.69))
+      ? 1-.49*puff((p.z+.38)/.208)*puff(p.x/.91)
+         -.23*ease(p.z,-.045,.12)*(1-ease(p.z,.54,.69))-.17*ease(.52-p.y,0,.26)
       : 1-.15*puff((v-.2)/.048)-.1*puff((v-.86)/.046);
     shading.setXYZ(i,shade,shade,shade);
   }
@@ -76,7 +90,7 @@ function sheet(group,material,point,width,height,hem) {
 }
 
 export function addDuvet(group, materials) {
-  sheet(group,materials.beddingLinen,duvetPoint,88,72,.005);
+  sheet(group,materials.beddingLinen,duvetPoint,144,116,.004);
 }
 
 export function addRunner(group, materials) {
