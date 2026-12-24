@@ -5,9 +5,11 @@ import {constrain, clearWalk} from './navigation.js';
 import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
 import { safeScene } from './safeAsset.js';
+import { buildEntranceDoor } from './entranceDoor.js';
 import { furnishRoom } from './furniture/roomSet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { installArchitecture } from './architecture.js';
+import { installCustomBedroomCeiling } from './ceilingDesign.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { createFurnitureMaterials } from './furniture/materials.js';
 import { buildWaveDresserWithMirror } from './furniture/pieces.js';
@@ -175,20 +177,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 4.055, CEIL_H, T, mats.wallPlasterMat, 6.5275, CEIL_H * 0.5, 6.2);
   addBox(suite, 0.905, CEIL_H - 2.42, T, mats.wallPlasterMat, 0.7525, 2.42 + (CEIL_H - 2.42) * 0.5, 6.2);
 
-  // South-West Entrance Door (Dark Walnut with vertical brass inlay & architectural lever)
-  addBox(suite, 0.97, 2.4, 0.07, mats.darkWalnutMat, 0.77, 1.2, 6.13);
-  addBox(suite, 1.08, 0.06, 0.14, mats.darkWalnutMat, 0.77, 2.43, 6.12);
-  addBox(suite, 0.06, 2.40, 0.14, mats.darkWalnutMat, 0.26, 1.2, 6.12);
-  addBox(suite, 0.06, 2.40, 0.14, mats.darkWalnutMat, 1.28, 1.2, 6.12);
-  addBox(suite, 0.018, 2.34, 0.02, mats.brushedBrassMat, 0.52, 1.2, 6.09, false);
-  addBox(suite, 0.018, 2.34, 0.02, mats.brushedBrassMat, 1.02, 1.2, 6.09, false);
-  // Solid edge lippings, a rebated door leaf and projecting lever hardware.
-  for(const x of [.326,1.18]) addBox(suite,.013,2.34,.014,mats.darkBronzeFrame,x,1.20,6.09,false);
-  for(const y of [.207,2.193]) addBox(suite,.481,.011,.013,mats.brushedBrassMat,.77,y,6.09,false);
-  for(const y of [.914,1.058]) addLocalStrut(suite,1.106,y,6.096,1.106,y,6.072,.034,mats.brushedBrassMat);
-  addLocalStrut(suite,1.106,1.058,6.073,1.106,1.058,6.019,.014,mats.brushedBrassMat);
-  addLocalStrut(suite,1.118,1.058,6.019,.974,1.058,6.019,.012,mats.brushedBrassMat);
-  addBox(suite,.006,.019,.006,mats.darkBronzeFrame,1.106,.914,6.07,false);
+  // South-West Entrance Door (Heavy Coffered & Fluted Dark Walnut Portal with Brass Hardware)
+  buildEntranceDoor(suite, mats);
 
   // NORTH OUTER WALL (Z = -0.10, X: 0..8.38) with Large Panoramic Picture Window (X: 0.62..3.46, Y: 0.56..2.84)
   addBox(suite, 0.71, CEIL_H, T, mats.wallPlasterMat, 0.255, CEIL_H * 0.5, -0.1);
@@ -263,10 +253,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   for (const z of [.56, 3.96]) {
     addCircuitLight('pendants', 0xffc880, .48, 3.6, 2, 4.056, 1.795, z);
   }
-  const CH_X = 3.3, CH_Z = Z_CENTER;
-  // Replaced redundant 3rd RectAreaLight with balanced central Chandelier PointLight (-33% LTC shader cost per pixel!)
-  addCircuitLight('chandelier', 0xffdfb8, 1.55, 10.5, 1.8, CH_X, 2.52, CH_Z, ceilingGroup);
-
   function addDownlight(x, z, parent = ceilingGroup) {
     const trim = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.056, 20), mats.brushedBrassMat);
     trim.rotation.x = Math.PI / 2;
@@ -281,7 +267,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     parent.add(lens);
   }
 
-  addCircuitLight('coves', 0xffecd0, 0.85, 6.2, 2.0, 2.25, 2.95, 5.15, ceilingGroup);
+  const customCeiling = installCustomBedroomCeiling(ceilingGroup, mats, addBox, addDownlight, addCircuitLight);
 
   // =========================================================================
   // 5. West wall finishes and dresser
@@ -626,7 +612,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   const views = [
     { id: 'onyx_wall', name: 'Onyx Wave Wall', mode: 'walk', pos: [.87,1.34,2.26], target: [4.45,1.24,2.26], showCeiling: true },
-    { id: 'chandelier', name: 'Chandelier & Glow', mode: 'walk', pos: [1.38, 1.47, 3.57], target: [3.32, 2.88, Z_CENTER], showCeiling: true },
+    { id: 'chandelier', name: 'Chandelier & Glow', mode: 'walk', pos: [0.95, 1.42, 5.42], target: [2.32, 2.96, 2.75], showCeiling: true },
     { id: 'room_wide', name: 'Bedroom Overview', mode: 'walk', pos: [1.02, 1.42, 5.74], target: [3.20, 1.36, 1.79], showCeiling: true },
     { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [1.94, EYE_H, 3.68], target: [1.85, 1.58, 0.05], showCeiling: true },
     { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.36, 1.38, 3.61], target: [0.29, 1.18, Z_CENTER], showCeiling: true },
@@ -710,10 +696,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     });
 
     mats.setChandelierEmissive(circuits.chandelier.on, m.emissiveBoost);
+    customCeiling.setChandelierVisual(circuits.chandelier.on, m.emissiveBoost);
     mats.setOnyxPower(circuits.onyx.on, m.emissiveBoost);
     furniture.warmBulb.color.setHex(circuits.pendants.on ? 0xffe4a9 : 0x655344);
     mats.setPendantEmissive(circuits.pendants.on, m.emissiveBoost);
     mats.setCoveEmissive(circuits.coves.on, m.emissiveBoost);
+    customCeiling.setCoveVisual(circuits.coves.on, m.emissiveBoost);
     setBounce(m.daylight);
     setShellBounce(m.daylight);
     mats.setWindowDaylight(m.daylight);
@@ -745,7 +733,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   }
 
   detailWalls(suite,ceilingGroup,westWalnut,mats,addBox);
-  for(const group of [suite,ceilingGroup,...Object.values(westStyles)]) {
+  for(const group of [suite,ceilingGroup,ceilingGroup.getObjectByName('CustomChevronCeiling'),...Object.values(westStyles)]) {
+    if(!group) continue;
     for(const mesh of group.children) {
       if(mesh.geometry?.type!=='BoxGeometry') continue;
       if(mesh.material===mats.wallPlasterMat || mesh.material===mats.ceilingPlasterMat) projectFinish(mesh,1.52);

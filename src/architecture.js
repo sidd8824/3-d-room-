@@ -64,6 +64,7 @@ export function installArchitecture(suite, ceiling, mats) {
   };
   for (const mesh of scene.children) {
     const part = mesh.name.split('_')[0];
+    if (part === 'Chandelier' || part === 'Ceiling') continue;
     const key = mesh.userData.finish;
     mesh.material = finishes[key];
     if (!mesh.material) throw new Error('Missing finish for ' + mesh.name);
