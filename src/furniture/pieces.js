@@ -19,20 +19,26 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
   // The lower edge sits in the duvet, shading both the piping and the cloth.
   const fabric=pillowFabrics.get(mat) || mat.clone();
   fabric.vertexColors=true;
+  fabric.sheen=.15;
+  fabric.envMapIntensity=.74;
   pillowFabrics.set(mat,fabric);
-  function contact(geo) {
+  function contact(geo,welt=false) {
     const p=geo.attributes.position;
     const shades=new THREE.BufferAttribute(new Float32Array(3*p.count),3);
     for(let i=0;i<p.count;i++){
       const height=p.getY(i)+y;
-      const light=.42+.58*THREE.MathUtils.smoothstep(height,.68,.85);
+      // Occlusion at the next cushion's shoulder and around the sewn edge.
+      const top=z<-.6 ? .975 : z<-.45 ? .892 : z<-.3 ? .837 : .72;
+      const overlap=THREE.MathUtils.smoothstep(height,top-.07,top+.065);
+      const light=(welt ? .55 : .89)*(.68+.32*overlap)
+        *(.75+.25*THREE.MathUtils.smoothstep(height,.66,.76));
       shades.setXYZ(i,light,light,light);
     }
     geo.setAttribute('color',shades);
     return new THREE.Mesh(geo,fabric);
   }
   for(const side of [-1,1]){
-    const geo=new THREE.PlaneGeometry(2,2,tour?60:80,tour?38:52);
+    const geo=new THREE.PlaneGeometry(2,2,tour?76:92,tour?48:60);
     const p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
       // Concentrate vertices at the curved return into the seam.
@@ -48,14 +54,16 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
       const py=v*h*.5*(1+.02*a-dip*Math.max(0,v))-
         Math.sign(v)*corner+.016*h*Math.sin(6*u+phase)+.006*h*Math.cos(12*u-phase);
       // Broad loft, short diagonal tension creases and a relaxed seam.
-      const fill=Math.pow(a*b,.46)*(1+.08*(1-a*b));
+      const edgeDistance=Math.min((1-Math.abs(u))*w,(1-Math.abs(v))*h)*.5;
+      const seamInset=gauss((edgeDistance-.014)/.006);
+      const fill=Math.pow(a*b,.39)*(1+.075*(1-a*b))*(1-.14*seamInset);
       const fold=(t)=>.36*gauss((t-.10)/.09)-gauss(t/.058);
       const tension=fold(v-.31+.14*Math.sin(phase+u)-.45*a)
         +.72*fold(v+.37+.1*Math.cos(phase)-.28*a);
       const crease=fold(u-.56+.08*Math.sin(phase)+.22*b)
         +.76*fold(u+.62+.08*Math.cos(phase)-.27*b);
       const loft=.52+.032*Math.sin(4*u+phase+v)+.014*Math.cos(7*v-3*u+phase)
-        +.135*tension*Math.exp(-a*1.85)+.122*crease*Math.exp(-b*1.9)
+        +.105*tension*Math.exp(-a*1.85)+.091*crease*Math.exp(-b*1.9)
         -.055*gauss((u-.22*Math.cos(phase)+.09*b)/.085)*Math.max(0,v)
         +.045*Math.sin(16*u+phase+v*3)*Math.max(0,-v);
       const seam=.009*Math.sin(4*u+phase+v)+.004*Math.cos(6*v+phase);
@@ -78,7 +86,7 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
     geo.computeVertexNormals();
     group.add(contact(geo));
   }
-  group.add(contact(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?192:280,.0024,6,true)));
+  group.add(contact(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?236:300,.0036,8,true),true));
   g.add(group);
 }
 
@@ -221,12 +229,16 @@ export function buildWaveKingBed(mats) {
 
   section(g, 'pillows');
   // Layered Sculpted Pillows (2 King back + 2 Medium cream + 1 Center lumbar + 2 small flankers)
+  const shams=mats.upholstery.clone();
+  shams.color.setHex(0xe3c7a3);
+  const cushions=mats.accent.clone();
+  cushions.color.setHex(0xc8a879);
   for(const side of [-1,1]){
     pillow(g,mats.beddingLinen,.89,.49,.27,.444*side,.884,-.735,.29,side*.025);
-    pillow(g,mats.upholstery,.708,.345,.208,.372*side,.823,-.516,.23,side*.028);
-    pillow(g,mats.accent,.407,.234,.163,.315*side,.79,-.345,.17,side*.022);
+    pillow(g,shams,.74,.365,.205,.37*side,.832,-.513,.23,side*.043);
+    pillow(g,cushions,.392,.26,.16,.366*side,.804,-.337,.17,-side*.034);
   }
-  pillow(g,mats.ribbedThrow,.49,.212,.155,0,.79,-.219,.14,-.018);
+  pillow(g,mats.ribbedThrow,.53,.197,.15,0,.79,-.214,.14,-.008);
 
   return enableShadows(g);
 }

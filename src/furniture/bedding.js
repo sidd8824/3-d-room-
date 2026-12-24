@@ -61,6 +61,8 @@ function pillowShade({x,z}) {
 
 function sheet(group,material,point,width,height,hem) {
   const cloth = material.clone();
+  cloth.sheen=.16;
+  cloth.envMapIntensity=.78;
   cloth.side = THREE.DoubleSide;
   cloth.forceSinglePass = true;
   const geometry = new THREE.PlaneGeometry(1,1,width,height);
@@ -75,7 +77,14 @@ function sheet(group,material,point,width,height,hem) {
       ? 1-.31*puff((p.z+.38)/.24)*puff(p.x/.91)-pillowShade(p)
          -.23*ease(p.z,-.045,.12)*(1-ease(p.z,.54,.69))-.17*ease(.52-p.y,0,.26)
       : 1-.15*puff((v-.2)/.048)-.1*puff((v-.86)/.046);
-    shading.setXYZ(i,shade,shade,shade);
+    // A pair of woven champagne bands follows the folds across the runner.
+    const row=Math.min(Math.round(v*height),Math.round((1-v)*height));
+    if(point===runnerPoint && (row===2 || row===4)){
+      shading.setXYZ(i,shade*1.82,shade*1.53,shade*1.18);
+    } else {
+      const tone=point===duvetPoint ? .86 : 1;
+      shading.setXYZ(i,shade*tone,shade*tone,shade*tone);
+    }
   }
   geometry.setAttribute('color',shading);
   cloth.vertexColors = true;

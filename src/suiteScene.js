@@ -249,9 +249,11 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   // =========================================================================
   addAreaLight('onyx', 0xffc385, 0.72, 2.66, 2.95, 4.38, 1.66, Z_CENTER, new THREE.Vector3(1.5, 1.66, Z_CENTER));
-  addCircuitLight('onyx', 0xffcf93, 0.38, 5.0, 1.9, 3.98, 1.72, Z_CENTER);
+  // Diffuse cove bounce above the crown, clear of the leather and walnut.
+  addAreaLight('onyx',0xffdfba,1.65,2.55,.42,3.58,2.47,Z_CENTER,
+    new THREE.Vector3(4.08,1.19,Z_CENTER));
   for (const z of [.56, 3.96]) {
-    addCircuitLight('pendants', 0xffc880, .48, 3.6, 2, 4.056, 1.795, z);
+    addCircuitLight('pendants', 0xffd39b, .29, 3.6, 2, 4.056, 1.86, z);
   }
   function addDownlight(x, z, parent = ceilingGroup) {
     const trim = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.056, 20), mats.brushedBrassMat);
