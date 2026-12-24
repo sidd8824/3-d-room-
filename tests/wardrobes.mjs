@@ -8,16 +8,15 @@ function click(x,y,z,side){
  const item=cabinets.hit(ray);assert(item);item.run();advance(100);
 }
 advance();
-for(let i=0;i<7;i++){
- const side=i>=5,x=5.07+i*.6,z=4.0665+(i-5)*.939;
+for(let i=1;i<7;i++){
+ const side=i>=5,x=i===1?5.37:5.07+i*.6,z=4.0665+(i-5)*.939;
  click(x,1.55,z,side);
  const bay=cabinets.active;assert.equal(bay.index,i);assert.equal(bay.amount,1);
- assert.equal(bay.luggageBay,i===6);
+ assert.equal(bay.luggageBay,i===1);
+ assert.equal(bay.longHang,i>=5);
  assert.equal(bay.safeBay,i===5);
- if(bay.safeBay){
+ if(bay.longHang){
    assert.equal(bay.glazed,false);
-   assert.equal(bay.drawers.length,0);
-   assert(bay.safe);
    const garments=bay.inside.getObjectByName('Long garments');
    const hanging=new T.Box3().setFromObject(garments,true);
    assert(hanging.min.y>.827 && hanging.min.y<1);
@@ -26,6 +25,10 @@ for(let i=0;i<7;i++){
    const across=new T.Raycaster(new T.Vector3(7.5,2.35,z),new T.Vector3(1,0,0));
    assert(!across.intersectObject(bay.inside,true).some(hit=>hit.object.parent===bay.inside && hit.distance<.79));
    cabinets.toggleClothes();assert(garments.visible);
+ }
+ if(bay.safeBay){
+   assert.equal(bay.drawers.length,0);
+   assert(bay.safe);
    cabinets.toggleDrawer(1);assert.equal(bay.drawer,null);
    const safeBox=new T.Box3().setFromObject(bay.safe.group,true);
    const clear=new T.Box3(new T.Vector3(7.78,.1379,z-.433),new T.Vector3(8.323,.803,z+.433));
@@ -45,7 +48,8 @@ for(let i=0;i<7;i++){
    assert.equal(cases.length,6);
    const bounds=cases.map(c=>new T.Box3().setFromObject(c,true));
    // Check against the cabinet back, open hinges, side lights and shelf undersides.
-   const tier=(bottom,top)=>new T.Box3(new T.Vector3(7.78,bottom,z-.433),new T.Vector3(8.323,top,z+.433));
+   assert.equal(bay.width,1.2);
+   const tier=(bottom,top)=>new T.Box3(new T.Vector3(x-.563,bottom,5.5),new T.Vector3(x+.563,top,6.043));
    const lower=tier(.1379,.968), upper=tier(1.0019,1.758);
    for(const space of [lower,upper]) assert.equal(bounds.filter(b=>space.containsBox(b)).length,3);
    for(const [j,b] of bounds.entries()) {
@@ -66,4 +70,4 @@ for(let i=0;i<7;i++){
  cabinets.toggleDrawer(2);advance(12);cabinets.close();advance(5);
  assert.equal(bay.amount,1);advance();assert.equal(bay.amount,0);
 }
-console.log('7 bays, 6 suitcases, 1 safe and 15 drawers passed raycast, close and sequencing checks');
+console.log('6 bays, 6 suitcases, 2 long rails, 1 safe and 12 drawers passed raycast, close and sequencing checks');

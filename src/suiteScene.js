@@ -645,7 +645,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     constrain(pos,previous,overSeats);
     const bay=wardrobes.active;
     if(bay && pos.x>4.65 && pos.z>3.55) {
-      if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<.46) pos.z=Math.min(pos.z,4.96);
+      if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<bay.width/2+.16)
+        pos.z=Math.min(pos.z,bay.luggageBay?4.69:4.96);
       if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.62) pos.x=Math.min(pos.x,7.08);
       constrain(pos);
     }

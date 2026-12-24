@@ -178,12 +178,12 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     // Large, medium and cabin envelopes based on Away Classic exterior sizes.
     const large=[.318,.737,.521], medium=[.275,.661,.470], cabin=[.232,.559,.366];
     const upper=luggageShelf+.012;
-    suitcase(-.272,.138,...large,0x39515a);
+    suitcase(-.365,.138,...large,0x39515a);
     suitcase(.044,.138,...medium,0xd3b28c);
-    suitcase(.316,.138,...cabin,0x793e30);
-    suitcase(-.276,upper,...medium,0x725744);
+    suitcase(.399,.138,...cabin,0x793e30);
+    suitcase(-.366,upper,...medium,0x725744);
     suitcase(.014,upper,...cabin,0x354356);
-    suitcase(.276,upper,...cabin,0xcab99c);
+    suitcase(.379,upper,...cabin,0xcab99c);
   }
   // Built-in matte charcoal steel villa safe filling the full lower compartment.
   // Uses the Blender-modeled GLB when available; falls back to lightweight geometry for Node tests.
@@ -224,29 +224,30 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     body.rotation.y=angle;
     body.userData.sheet=index;
     const inside=group(body);
-    const glazed=[1,2,3].includes(index);
+    const glazed=index===2 || index===3;
     inside.visible=glazed;
-    const luggageBay=index===6;
+    const luggageBay=index===1;
     const safeBay=index===5;
-    const bay={body,inside,glazed,width,luggageBay,safeBay,safe:null,doors:[],drawers:[],amount:0,drawer:null,index};
+    const longHang=safeBay || index===6;
+    const bay={body,inside,glazed,width,luggageBay,safeBay,longHang,safe:null,doors:[],drawers:[],amount:0,drawer:null,index};
+    body.userData.bayIndex=cases.length;
     cases.push(bay);
-    body.userData.bayIndex=index;
     const shelf=y=>box(inside,lining,0,y,-.277,width-.035,.024,.524);
     box(body,lining,0,1.46,-.554,width,2.92,.022);
     for(const side of [-1,1]) box(body,wood,side*(width/2-.01),1.46,-.273,.02,2.92,.546);
     box(body,wood,0,.058,-.28,width,.116,.52);
     shelf(.126); shelf(2.90);
-    if(!safeBay) shelf(2.35);
-    for(const y of safeBay?[2.865]:[2.32,2.865]) box(body,mats.warmCoveGlow,0,y,-.055,width-.055,.012,.012);
+    if(!longHang) shelf(2.35);
+    for(const y of longHang?[2.865]:[2.32,2.865]) box(body,mats.warmCoveGlow,0,y,-.055,width-.055,.012,.012);
     // Recessed warm diffusers behind the door rails, clear of the runners.
     for(const side of [-1,1]) {
       const x=side*(width/2-.028);
-      const extension=safeBay ? .54 : 0;
+      const extension=longHang ? .54 : 0;
       box(inside,gold,x,1.58+extension/2,-.084,.016,1.49+extension,.014);
       box(inside,mats.warmCoveGlow,x,1.58+extension/2,-.075,.009,1.47+extension,.005);
     }
     const contents=clothing(inside);
-    if(!safeBay) stack(contents,-.12,2.363,3,index);
+    if(!longHang) stack(contents,-.12,2.363,3,index);
     if(luggageBay) {
       // No centre stile or front lip to obstruct rolling cases out of the bay.
       for(const y of [luggageShelf,linenShelf]) {
@@ -257,11 +258,11 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
       luggage(inside);
       stack(contents,-.21,linenShelf+.012,4,index);
       stack(contents,.12,linenShelf+.012,3,index+1);
-    } else if(index%3===0) {
+    } else if(index===3) {
       for(const y of [1.18,1.56,1.94]) shelf(y);
       stack(contents,.1,1.192,4,index);
       stack(contents,-.1,1.572,3,index+1);
-    } else hangingClothes(inside,width,index,safeBay);
+    } else hangingClothes(inside,width,index,longHang);
     if(!luggageBay) shelf(.815);
     if(safeBay) {
       box(inside,gold,0,.815,-.014,width-.044,.006,.002);
@@ -311,7 +312,9 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     }
   }
   // Leave a closed corner behind the perpendicular runs.
-  for(let i=0;i<5;i++) cabinet(5.07+i*.60,5.50,.60,Math.PI,i);
+  // Keep the original bay numbers on the remaining doors. Bays 1–2 share a single carcass.
+  cabinet(5.37,5.50,1.20,Math.PI,1);
+  for(let i=2;i<5;i++) cabinet(5.07+i*.60,5.50,.60,Math.PI,i);
   for(let i=0;i<2;i++) cabinet(7.78,4.0665+i*.939,.939,-Math.PI/2,i+5);
   box(root,wood,8.066,1.46,5.787,.578,2.92,.574);
   batch(root);

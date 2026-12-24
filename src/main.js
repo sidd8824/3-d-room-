@@ -382,12 +382,12 @@ function syncStorage() {
     const depth=drawer?44:54;
     label.textContent=bay.luggageBay
       ? 'Luggage · '+width+' × 54 cm · Lower 84 cm high · Upper 77 cm high'
-      : bay.safeBay
-      ? 'Wardrobe '+(bay.index+1)+' · Long hang (173 cm) · Built-in safe'
+      : bay.longHang && !drawer
+      ? 'Wardrobe '+(bay.index+1)+' · Long hang (173 cm) · '+(bay.safeBay?'Built-in safe':'3 drawers')
       : (drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
   } else label.textContent=activeViewId==='wardrobes'
-    ? 'Open the left doors for the safe · right doors for luggage'
-    : 'Tap a wardrobe door to see inside';
+    ? 'Long hanging · Safe on the left · Drawers on the right'
+    : 'Tap a door · Luggage beside the artwork';
   clothes.textContent=wardrobes.filled?'Hide contents':'Show contents';
   safeBtn.hidden=!bay?.safe;
   if(bay?.safe) {
