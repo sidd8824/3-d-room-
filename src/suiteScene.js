@@ -612,7 +612,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   const views = [
     { id: 'onyx_wall', name: 'Onyx Wave Wall', mode: 'walk', pos: [.87,1.34,2.26], target: [4.45,1.24,2.26], showCeiling: true },
-    { id: 'chandelier', name: 'Chandelier & Glow', mode: 'walk', pos: [0.95, 1.42, 5.42], target: [2.32, 2.96, 2.75], showCeiling: true },
+    { id: 'chandelier', name: 'Wave False Ceiling', mode: 'walk', pos: [0.88, 1.48, 5.50], target: [2.42, 3.05, 2.55], showCeiling: true },
     { id: 'room_wide', name: 'Bedroom Overview', mode: 'walk', pos: [1.02, 1.42, 5.74], target: [3.20, 1.36, 1.79], showCeiling: true },
     { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [1.94, EYE_H, 3.68], target: [1.85, 1.58, 0.05], showCeiling: true },
     { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.36, 1.38, 3.61], target: [0.29, 1.18, Z_CENTER], showCeiling: true },
@@ -733,7 +733,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   }
 
   detailWalls(suite,ceilingGroup,westWalnut,mats,addBox);
-  for(const group of [suite,ceilingGroup,ceilingGroup.getObjectByName('CustomChevronCeiling'),...Object.values(westStyles)]) {
+  for(const group of [suite,ceilingGroup,ceilingGroup.getObjectByName('SculpturalWaveCeiling'),...Object.values(westStyles)]) {
     if(!group) continue;
     for(const mesh of group.children) {
       if(mesh.geometry?.type!=='BoxGeometry') continue;
