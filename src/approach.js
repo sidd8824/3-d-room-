@@ -5,7 +5,7 @@ import {clearWalk,constrain} from './navigation.js';
 const seats=[
   ['bed',2.01,4.14,1.19,3.35,1.2,1.51],
   ['bench',1.36,1.97,1.47,3.10,.65,1.27],
-  ['stool',.76,1.20,4.36,4.96,.61,1.22],
+  ['stool',5.27,5.81,4.11,4.47,.58,1.18],
   ['window seat',.62,3.46,.04,.49,1.18,1.29],
 ];
 
@@ -19,7 +19,7 @@ export function approach(origin,point,eyeHeight) {
     end.set(MathUtils.clamp(x,a+.13,b-.13),height,MathUtils.clamp(z,c+.14,d-.14));
     if(name==='bed') end.x=Math.min(end.x,3.59);
     if(name==='window seat') end.z=.37;
-    if(name==='stool') end.set(.985,height,4.658);
+    if(name==='stool') end.set(5.54,height,4.29);
     if(!clearWalk(origin,end,true)) return null;
     return {end,label:name,seat:true};
   }

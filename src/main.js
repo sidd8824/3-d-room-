@@ -531,7 +531,7 @@ dom.addEventListener('pointerup', (e) => {
         // Maintain heading, gently raising a downward gaze for a seated view.
         const pitchEnd=hit.goal.label==='bed' ? -.43 : hit.goal.seat ? -.15 : pitch;
         // The vanity stool faces the mirror. Turn along the shortest arc.
-        const angle=Math.atan2(targetPos.x-.49,targetPos.z-5.2)-yaw;
+        const angle=Math.atan2(targetPos.x-5.02,targetPos.z-3.87)-yaw;
         const turn=hit.goal.label==='stool' ? Math.atan2(Math.sin(angle),Math.cos(angle)) : 0;
         const distance=camera.position.distanceTo(targetPos);
         seated=hit.goal.seat || seated;

@@ -7,7 +7,7 @@ const v=(x,z,y=1.42)=>new Vector3(x,y,z);
 for(const [name,origin,hit] of [
   ['bed',v(.87,2.26),v(3.3,2.26,.72)],
   ['bench',v(1,5.74),v(1.67,2.78,.52)],
-  ['stool',v(3.12,5.51),v(1,4.65,.55)],
+  ['stool',v(6.45,5.08),v(5.54,4.29,.50)],
   ['window seat',v(1.94,3.68),v(2,.25,.54)],
 ]){
   const dest=approach(origin,hit,1.42);

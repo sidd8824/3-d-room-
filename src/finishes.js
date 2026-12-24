@@ -61,9 +61,8 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   frame(walnut,true,2.26,1.63,.046,1.92,2.63,.009,.012,gold);
   frame(walnut,true,5.05,1.57,.012,1.41,2.61,.042,.026,trim);
   frame(walnut,true,5.05,1.57,.01,1.27,2.47,.009,.018,gold);
-  // Dressing-room mirror surround, passage jambs and recessed pelmets.
+  // Dressing-room vanity surround, passage jambs and recessed pelmets.
   frame(suite,false,5.32,1.49,3.574,1.07,2.76,.034,.037,trim);
-  for(const x of [4.891,5.749]) box(suite,.018,2.21,.026,light,x,1.2,3.595,false);
   for(const x of [5.982,6.838]) {
     box(suite,.052,2.355,.252,wood,x,1.1775,3.46);
     box(suite,.012,2.355,.012,gold,x,1.1775,3.591,false);

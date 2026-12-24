@@ -382,7 +382,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   const vanityFrame=suite.getObjectByName('suiteVanity');
   const face=vanityFrame.getObjectByProperty('material',furniture.mirrorGlass);
   if(face){
-    const panel=mirror(face.geometry,'bed');
+    const panel=mirror(face.geometry,'dress');
     panel.position.copy(face.position);
     face.parent.add(panel);
     face.removeFromParent();
@@ -502,10 +502,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // 6. WALK-IN DRESSING ROOM ("DRESS" 12'-1" x 8'-3": X 4.70..8.38, Z 3.56..6.10)
   // =========================================================================
   const wardrobes = buildWardrobes(suite, mats, furniture.upholstery);
-  addBox(suite, 0.78, 2.22, 0.04, mats.brushedBrassMat, 5.32, 1.2, 3.58);
-  const fullLength=mirror(new THREE.PlaneGeometry(.725,2.165),'dress');
-  fullLength.position.set(5.32,1.2,3.604);
-  suite.add(fullLength);
 
   addAreaLight('suiteAmbient',0xffedd8,3.6,2.5,1.25,6.3,3.05,4.58,new THREE.Vector3(6.3,0,4.58));
 
@@ -635,7 +631,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.18, EYE_H, 3.04], target: [6.17, 1.19, 0.72], showCeiling: true },
     { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [4.2, 9.8, 11.4], target: [4.2, 0.6, 3.05], showCeiling: false },
     { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.18, 1.37, 3.65], target: [.30, 1.17, Z_CENTER], showCeiling: true },
-    { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [3.12,1.26,5.51], target: [.43,.84,4.88], showCeiling: true },
+    { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [6.45, 1.32, 5.08], target: [5.38, 0.92, 3.82], showCeiling: true },
     { id: 'wardrobes', name: 'Side Wardrobes', mode: 'walk', pos: [5.36,1.46,4.54], target: [7.78,1.39,4.54], showCeiling: true },
     { id:'entry', name:'Entrance Wall', mode:'walk', pos:[2.8,1.46,3.66], target:[2.55,1.49,6.1], showCeiling:true },
     { id:'basin', name:'Spa Vanity', mode:'walk', pos:[7.08,1.49,1.69], target:[7.73,1.34,3.28], showCeiling:true },

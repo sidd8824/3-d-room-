@@ -41,9 +41,11 @@ export function furnishRoom(parent, materials, floor, rug) {
   const stool = buildCurvedVanityStool(materials);
   batch(vanity);
   batch(stool);
-  vanity.rotation.y = stool.rotation.y = Math.PI / 2;
-  vanity.position.set(.347,.003,4.914);
-  stool.position.set(.985,.005,4.658);
+  vanity.rotation.y = stool.rotation.y = 0;
+  vanity.scale.set(0.85, 0.92, 0.90);
+  stool.scale.setScalar(0.92);
+  vanity.position.set(5.33, .003, 3.75);
+  stool.position.set(5.54, .005, 4.29);
   parent.add(ensemble, vanity, stool);
   vanity.name="suiteVanity";
   return setBounce;
