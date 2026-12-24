@@ -68,36 +68,40 @@ export function buildHeadboard(group,mats) {
   wood.translate(0,0,front-.16);
   add(wood,timber,'Sculpted walnut back');
 
-  // Upholstered core under both rolls. Turn the seam back into this
-  // surface so the backlight never leaks through at grazing angles.
-  const core=new T.Shape(back.getSpacedPoints(144));
-  core.lineTo(X(1180),Y(405));
-  core.lineTo(X(148),Y(405));
-  core.lineTo(X(66),Y(210));
-  core.closePath();
-  const foundation=new T.ExtrudeGeometry(core,{depth:.058,bevelSize:.006,
-    bevelThickness:.008,bevelSegments:4});
-  foundation.translate(0,0,front-.104);
-  add(foundation,mats.creamLeather,'Leather return');
+  // Roll the crown into the timber at both ends. Keep the depth
+  // continuous at the joins so there are no exposed extrusion caps.
+  const turn=t=>T.MathUtils.smoothstep(Math.min(t,1-t),0,.087);
+  const crownZ=(t,z)=>T.MathUtils.lerp(front+.003,z,turn(t));
+  const coreEdge=t=>{
+    const q=edge.getPoint(t);
+    const d=edge.getTangent(t);
+    return q.addScaledVector(new T.Vector2(d.y,-d.x),.027*turn(t));
+  };
 
   // Each padded channel is a closed oval section, with a softer front,
   // a flatter return and a slight darkening at the tucked leather seams.
-  function pad(name,a,b,z,loft,steps,shade=1) {
-    const rings=32;
+  function pad(name,a,b,z,loft,steps,shade=1,crown=false) {
+    const rings=44;
     const geo=new T.PlaneGeometry(1,1,steps,rings);
     const {position:p,uv}=geo.attributes;
     const colors=new T.BufferAttribute(new Float32Array(3*p.count),3);
     for(let i=0;i<=steps;i++){
       const t=.5-.5*Math.cos(Math.PI*i/steps);
       const l=a(t),r=b(t);
-      const depth=Math.min(loft,l.distanceTo(r)*.61)*Math.min(1,Math.sqrt(t*(1-t))*5);
+      const length=l.distanceTo(r);
+      const fullness=crown ? .24+.76*T.MathUtils.smoothstep(Math.min(t,1-t),0,.047)
+                           : Math.min(1,Math.sqrt(t*(1-t))*5);
+      const depth=Math.min(loft,length*.66)*fullness;
+      // Bury the final few millimetres inside the rounded walnut shoulder.
+      const tuck=crown ? T.MathUtils.smoothstep(t,.983,1) : 0;
+      const center=(crown ? crownZ(t,z) : z)-.016*tuck;
       for(let j=0;j<=rings;j++){
         const angle=j*Math.PI*2/rings;
         const v=.5-.5*Math.cos(angle),bulge=Math.sin(angle);
         const x=T.MathUtils.lerp(l.x,r.x,v),y=T.MathUtils.lerp(l.y,r.y,v);
         const index=i+j*(steps+1);
         const h=bulge<0 ? bulge*.56 : Math.pow(bulge,.79);
-        p.setXYZ(index,x,y,z+h*depth);
+        p.setXYZ(index,x-.017*tuck,y,center+h*depth);
         uv.setXY(index,x*.84+.52,y*.84+.27);
         // Occlusion deepens in the narrow folds and fades over the rounded face.
         const light=shade*(.46+.54*Math.pow(Math.abs(bulge),.48));
@@ -108,13 +112,34 @@ export function buildHeadboard(group,mats) {
     geo.computeVertexNormals();
     add(geo,leather,name);
   }
+  // A recessed oval cushion bridges the seam and laps behind the wood.
+  const returnEdge=t=>{
+    const q=back.getPoint(t);
+    return q.lerp(coreEdge(t),.095*turn(t));
+  };
+  pad('Leather return',returnEdge,coreEdge,front-.074,.053,204,.94,true);
   const tuckedSeam=t=>{
     const p=seam.getPoint(t);
-    p.y-=.018*Math.sin(Math.PI*t);
+    const d=seam.getTangent(t);
+    p.addScaledVector(new T.Vector2(d.y,-d.x),.021*turn(t));
     return p;
   };
-  pad('Rear rolled bolster',t=>back.getPoint(t),tuckedSeam,front-.039,.043,136,.99);
-  pad('Wave cushion',t=>seam.getPoint(t),t=>edge.getPoint(t),front-.008,.082,154);
+  pad('Rear rolled bolster',t=>back.getPoint(t),tuckedSeam,front-.031,.045,208,.99,true);
+  pad('Wave cushion',t=>seam.getPoint(t),t=>edge.getPoint(t),front-.004,.079,232,1,true);
+
+  // A fine hide welt follows the channel edge, sinking into the end folds.
+  const welt=mats.creamLeather.clone();
+  welt.color.setHex(0xd9b994);
+  welt.roughness=.7;
+  function piping(name,curve,z,radius,steps) {
+    const points=Array.from({length:steps+1},(_,i)=>{
+      const t=i/steps;
+      const q=curve.getPoint(t);
+      return new T.Vector3(q.x,q.y,z-.013*(1-turn(t)));
+    });
+    add(new T.TubeGeometry(new T.CatmullRomCurve3(points),steps,radius,8),welt,name);
+  }
+  piping('Crown seam',seam,front+.001,.0036,232);
 
   // Swept elliptical metal sections, with recessed tips instead of cut tube ends.
   function inlay(name,line,depth,radius,steps=128,offset=0) {
@@ -122,12 +147,12 @@ export function buildHeadboard(group,mats) {
     const p=geo.attributes.position;
     for(let i=0;i<=steps;i++) {
       const t=i/steps,c=line.getPoint(t),d=line.getTangent(t);
-      const taper=Math.min(1,t*32,(1-t)*32);
+      const taper=T.MathUtils.smoothstep(Math.min(t,1-t),0,.034);
       const r=radius(t)*taper;
       for(let j=0;j<=12;j++){
         const angle=j*Math.PI/6,side=r*(Math.cos(angle)-offset);
         p.setXYZ(i+j*(steps+1),c.x-d.y*side,c.y+d.x*side,
-          depth+.67*r*Math.sin(angle)-.008*(1-taper));
+          depth+.61*r*Math.sin(angle)-.011*(1-taper));
       }
     }
     geo.computeVertexNormals();
@@ -136,7 +161,7 @@ export function buildHeadboard(group,mats) {
   // Bias the wide ribbon into the wood so the overhanging cushion
   // rolls over its upper lip without hiding the polished face.
   const crownWidth=t=>.004+.017*Math.exp(-(((t-.79)/.16)**2));
-  inlay('Crown ribbon',edge,front+.006,crownWidth,224,.55);
+  inlay('Crown ribbon',edge,front+.006,crownWidth,300,.55);
   inlay('Diagonal inlay',path([453,104],[[652,207],[851,316],[1068,341]]),front+.003,()=>.0038);
   const sweep=path([72,60],[[8,120],[230,260],[230,476]]);
   inlay('Left return',sweep,front+.004,()=>.007);
@@ -153,6 +178,7 @@ export function buildHeadboard(group,mats) {
     [.307,[542,140],[658,206],[608,450]]
   ].map(([t,a,b,c])=>new T.CubicBezierCurve(edge.getPoint(t),point(a),point(b),point(c)));
   for(let k=0;k<4;k++) pad('Fan '+(k+1),t=>rails[k].getPoint(t),t=>rails[k+1].getPoint(t),front+.002,.073,64);
+  for(let k=1;k<4;k++) piping('Channel welt '+k,rails[k],front+.006,.003,72);
   const bolster=path([673,432],[[736,258],[1176,206],[1140,456]]);
   pad('Lumbar return',t=>bolster.getPoint(t),t=>point([673+467*t,432+24*t]),front+.001,.084,84);
 }
