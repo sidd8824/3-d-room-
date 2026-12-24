@@ -185,6 +185,8 @@ export function groundFixtures(floor, isBath) {
     } else {
       ctx.fillRect(4.77,5.49,3.6,.65);
       ctx.fillRect(7.78,3.59,.65,1.95);
+      ctx.fillRect(4.74,3.58,.56,.34);
+      ctx.fillRect(5.30,4.13,.48,.32);
     }
   }
   shade(18,.65);
