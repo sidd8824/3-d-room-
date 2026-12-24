@@ -290,6 +290,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   furniture.walnut.envMapIntensity=.55;
   const setBounce = furnishRoom(suite, furniture, mats.bedroomFloorMat, rug);
   const dresser = buildWaveDresserWithMirror(furniture);
+  dresser.getObjectByName('mirror')?.removeFromParent();
   dresser.rotation.y = Math.PI / 2;
   dresser.position.set(.37, 0, Z_CENTER);
   const plant = pottedPlant(furniture);
@@ -378,13 +379,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     return panel;
   }
   const television=mountTelevision(suite,mirror,Z_CENTER);
-  const frame = dresser.getObjectByName('mirror');
-  const glass = frame.children.find(m => m.material === furniture.mirrorGlass && m.position.z > -.208);
-  const reflection=mirror(glass.geometry,'bed');
-  reflection.position.copy(glass.position);
-  reflection.scale.copy(glass.scale);
-  frame.remove(glass);
-  frame.add(reflection);
   const vanityFrame=suite.getObjectByName('suiteVanity');
   const face=vanityFrame.getObjectByProperty('material',furniture.mirrorGlass);
   if(face){
