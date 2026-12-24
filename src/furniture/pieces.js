@@ -24,27 +24,45 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
     const shades=new THREE.BufferAttribute(new Float32Array(3*p.count),3);
     for(let i=0;i<p.count;i++){
       const height=p.getY(i)+y;
-      const light=.57+.43*THREE.MathUtils.smoothstep(height,.69,.87);
+      const light=.42+.58*THREE.MathUtils.smoothstep(height,.68,.85);
       shades.setXYZ(i,light,light,light);
     }
     geo.setAttribute('color',shades);
     return new THREE.Mesh(geo,fabric);
   }
   for(const side of [-1,1]){
-    const geo=new THREE.PlaneGeometry(2,2,tour?42:64,tour?28:44);
+    const geo=new THREE.PlaneGeometry(2,2,tour?60:80,tour?38:52);
     const p=geo.attributes.position;
     for(let i=0;i<p.count;i++){
-      const u=p.getX(i),v=p.getY(i),a=1-u*u,b=1-v*v;
-      // Use the same thread spacing on different pillow sizes.
-      geo.attributes.uv.setXY(i,u*w+.5+phase*.36,v*h+.5);
-      const fill=Math.pow(Math.max(0,a*b),.37);
-      const tuck=.009*Math.sin(16*v+phase+3*u)*Math.exp(-a*4)
-        +.006*Math.cos(22*u+phase+6*v)*Math.exp(-b*5);
-      const pinch=.017*Math.exp(-((u+.12*Math.sin(phase))**2)*19)*Math.max(0,v);
-      const gathered=.006*Math.sin(31*u+phase+5*v)*Math.exp(-b*3.5)
-        +.004*Math.cos(29*v+phase+u*6)*Math.exp(-a*3.5);
-      p.setXYZ(i,u*w*.5*(1-.045*b),v*h*.5*(1-.079*a)+.006*Math.cos(6*u+phase)-pinch,
-        side*fill*(d*.53+tuck*2.4+gathered)+.009*Math.sin(6*u+v+phase));
+      // Concentrate vertices at the curved return into the seam.
+      const u=Math.sin(p.getX(i)*Math.PI/2),v=Math.sin(p.getY(i)*Math.PI/2);
+      const a=1-u*u,b=1-v*v;
+      const gauss=t=>Math.exp(-t*t);
+      const radius=h*(.118+.023*Math.sin(phase+u+v));
+      const cx=Math.max(0,1-(1-Math.abs(u))*w/(2*radius));
+      const cy=Math.max(0,1-(1-Math.abs(v))*h/(2*radius));
+      const corner=radius*(1-Math.SQRT1_2)*cx*cx*cy*cy;
+      const dip=(.103+.033*Math.sin(phase))*gauss((u-.22*Math.cos(phase))/.28);
+      const px=u*w*.5*(1-.031*b+.012*Math.sin(7*v+phase)*b)-Math.sign(u)*corner;
+      const py=v*h*.5*(1+.02*a-dip*Math.max(0,v))-
+        Math.sign(v)*corner+.016*h*Math.sin(6*u+phase)+.006*h*Math.cos(12*u-phase);
+      // Broad loft, short diagonal tension creases and a relaxed seam.
+      const fill=Math.pow(a*b,.46)*(1+.08*(1-a*b));
+      const fold=(t)=>.36*gauss((t-.10)/.09)-gauss(t/.058);
+      const tension=fold(v-.31+.14*Math.sin(phase+u)-.45*a)
+        +.72*fold(v+.37+.1*Math.cos(phase)-.28*a);
+      const crease=fold(u-.56+.08*Math.sin(phase)+.22*b)
+        +.76*fold(u+.62+.08*Math.cos(phase)-.27*b);
+      const loft=.52+.032*Math.sin(4*u+phase+v)+.014*Math.cos(7*v-3*u+phase)
+        +.135*tension*Math.exp(-a*1.85)+.122*crease*Math.exp(-b*1.9)
+        -.055*gauss((u-.22*Math.cos(phase)+.09*b)/.085)*Math.max(0,v)
+        +.045*Math.sin(16*u+phase+v*3)*Math.max(0,-v);
+      const seam=.009*Math.sin(4*u+phase+v)+.004*Math.cos(6*v+phase);
+      const depth=d*fill*loft;
+      // Include the turned sides in the UVs so the weave wraps around the edge.
+      geo.attributes.uv.setXY(i,2*px+.5+phase*.36+u*d*.38*(1-Math.sqrt(a)),
+        2*py+.5+v*d*.38*(1-Math.sqrt(b)));
+      p.setXYZ(i,px,py,seam+side*depth);
     }
     if(side<0) {
       const idx=geo.index.array;
@@ -59,7 +77,7 @@ function pillow(g,mat,w,h,d,x,y,z,lean,tilt){
     geo.computeVertexNormals();
     group.add(contact(geo));
   }
-  group.add(contact(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?128:240,.003,tour?5:6,true)));
+  group.add(contact(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge,true),tour?192:280,.0024,6,true)));
   g.add(group);
 }
 
@@ -251,11 +269,11 @@ export function buildWaveKingBed(mats) {
   section(g, 'pillows');
   // Layered Sculpted Pillows (2 King back + 2 Medium cream + 1 Center lumbar + 2 small flankers)
   for(const side of [-1,1]){
-    pillow(g,mats.beddingLinen,.89,.49,.235,.438*side,.88,-.726,.255,side*.042);
-    pillow(g,mats.upholstery,.708,.345,.194,.383*side,.824,-.524,.19,side*.06);
-    pillow(g,mats.accent,.407,.234,.18,.315*side,.795,-.369,.154,side*.04);
+    pillow(g,mats.beddingLinen,.89,.49,.27,.444*side,.884,-.735,.29,side*.025);
+    pillow(g,mats.upholstery,.708,.345,.208,.372*side,.823,-.516,.23,side*.028);
+    pillow(g,mats.accent,.407,.234,.163,.315*side,.79,-.345,.17,side*.022);
   }
-  pillow(g,mats.ribbedThrow,.49,.20,.16,0,.803,-.27,.12,-.018);
+  pillow(g,mats.ribbedThrow,.49,.212,.155,0,.79,-.219,.14,-.018);
 
   return enableShadows(g);
 }

@@ -53,6 +53,12 @@ function runnerPoint(u,v) {
   return new THREE.Vector3((x+clearance)/1000,y/1000+.004,z/1000);
 }
 
+// Soft contact along the four staggered pillow rows, fading at each corner.
+function pillowShade({x,z}) {
+  const row=(front,halfWidth)=>puff((z-front)/.068)*puff(Math.max(0,abs(x)-halfWidth)/.06);
+  return .52*Math.max(row(-.155,.20),row(-.28,.47),row(-.445,.68),row(-.65,.82));
+}
+
 function sheet(group,material,point,width,height,hem) {
   const cloth = material.clone();
   cloth.side = THREE.DoubleSide;
@@ -66,7 +72,7 @@ function sheet(group,material,point,width,height,hem) {
     position.setXYZ(i,p.x,p.y,p.z);
     // Soft occlusion where the pillows compress the linen and the runner overlaps.
     const shade = point===duvetPoint
-      ? 1-.49*puff((p.z+.38)/.208)*puff(p.x/.91)
+      ? 1-.31*puff((p.z+.38)/.24)*puff(p.x/.91)-pillowShade(p)
          -.23*ease(p.z,-.045,.12)*(1-ease(p.z,.54,.69))-.17*ease(.52-p.y,0,.26)
       : 1-.15*puff((v-.2)/.048)-.1*puff((v-.86)/.046);
     shading.setXYZ(i,shade,shade,shade);
