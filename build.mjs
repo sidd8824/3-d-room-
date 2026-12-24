@@ -8,6 +8,7 @@ const root = import.meta.dirname;
 const outdir = path.join(root, 'public');
 const template = fs.readFileSync(path.join(root,'src/template.html'), 'utf8');
 const packed = gzipSync(fs.readFileSync(path.join(root,'src/textures/architecture.glb')), {level:9});
+const packedSafe = gzipSync(fs.readFileSync(path.join(root,'src/textures/safe.glb')), {level:9});
 
 const packedDir = path.join(root,'src/textures/packed');
 const compressed = gzipSync(fs.readFileSync(path.join(packedDir,'architecture.glb')),{level:9});
@@ -40,6 +41,9 @@ function bundle(hosted) {
         }
         build.onLoad({filter:/architecture[.]glb$/}, () => ({
           contents: hosted ? compressed : packed, loader: hosted ? 'file' : 'binary'
+        }));
+        build.onLoad({filter:/safe[.]glb$/}, () => ({
+          contents: packedSafe, loader: hosted ? 'file' : 'binary'
         }));
       }
     }]

@@ -3,6 +3,7 @@ import {installShellBounce} from './daylight.js';
 import {constrain, clearWalk} from './navigation.js';
 import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
+import { safeScene } from './safeAsset.js';
 import { furnishRoom } from './furniture/roomSet.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { installArchitecture } from './architecture.js';
@@ -501,7 +502,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   // 6. WALK-IN DRESSING ROOM ("DRESS" 12'-1" x 8'-3": X 4.70..8.38, Z 3.56..6.10)
   // =========================================================================
-  const wardrobes = buildWardrobes(suite, mats, furniture.upholstery);
+  const wardrobes = buildWardrobes(suite, mats, furniture.upholstery, safeScene);
 
   addAreaLight('suiteAmbient',0xffedd8,3.6,2.5,1.25,6.3,3.05,4.58,new THREE.Vector3(6.3,0,4.58));
 
@@ -643,7 +644,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     const bay=wardrobes.active;
     if(bay && pos.x>4.65 && pos.z>3.55) {
       if(bay.index<5 && Math.abs(pos.x-bay.body.position.x)<.46) pos.z=Math.min(pos.z,4.96);
-      if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.46) pos.x=Math.min(pos.x,7.24);
+      if(bay.index>=5 && Math.abs(pos.z-bay.body.position.z)<.62) pos.x=Math.min(pos.x,7.08);
       constrain(pos);
     }
   }

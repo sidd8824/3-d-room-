@@ -364,13 +364,14 @@ const label = document.getElementById('storage-label');
 const clothes = document.getElementById('clothes');
 const wardrobes = world.wardrobes;
 const drawers = [...actions.querySelectorAll('[data-drawer]')];
+const safeBtn = document.getElementById('safe-toggle');
 let previousStorageState;
 function syncStorage() {
   const p=camera.position;
   const nearby=mode==='walk' && !transition && !tourRunning && p.x>4.65 && p.z>3.55;
   if(!nearby && wardrobes.active) wardrobes.close();
   const bay=wardrobes.active;
-  const state=[nearby,bay?.index,bay?.drawer,wardrobes.filled].join('/');
+  const state=[nearby,activeViewId,bay?.index,bay?.drawer,bay?.safe?.open,wardrobes.filled].join('/');
   if(state===previousStorageState)return;
   previousStorageState=state;
   storage.hidden=!nearby;
@@ -379,12 +380,27 @@ function syncStorage() {
     const drawer=bay.drawer!==null;
     const width=Math.round((bay.width-(drawer ? .108 : .04))*100);
     const depth=drawer?44:54;
-    label.textContent=(drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
-  } else label.textContent='Tap a wardrobe door to see inside';
-  clothes.textContent=wardrobes.filled?'Hide clothes':'Show clothes';
-  for(const btn of drawers) btn.setAttribute('aria-pressed',String(bay?.drawer===Number(btn.dataset.drawer)));
+    label.textContent=bay.luggageBay
+      ? 'Luggage · '+width+' × 54 cm · Lower 84 cm high · Upper 77 cm high'
+      : bay.safeBay
+      ? 'Wardrobe '+(bay.index+1)+' · Built-in safe (84 × 47 × 64 cm)'
+      : (drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
+  } else label.textContent=activeViewId==='wardrobes'
+    ? 'Open the left doors for the safe · right doors for luggage'
+    : 'Tap a wardrobe door to see inside';
+  clothes.textContent=wardrobes.filled?'Hide contents':'Show contents';
+  safeBtn.hidden=!bay?.safe;
+  if(bay?.safe) {
+    safeBtn.textContent=bay.safe.open?'Close safe':'Open safe';
+    safeBtn.setAttribute('aria-pressed',String(bay.safe.open));
+  }
+  for(const btn of drawers) {
+    btn.hidden=!bay?.drawers[Number(btn.dataset.drawer)];
+    btn.setAttribute('aria-pressed',String(bay?.drawer===Number(btn.dataset.drawer)));
+  }
 }
 for(const btn of drawers) btn.onclick=()=>wardrobes.toggleDrawer(Number(btn.dataset.drawer));
+safeBtn.onclick=()=>wardrobes.toggleSafe();
 clothes.onclick=()=>{wardrobes.toggleClothes();markDirty(false,true)};
 document.getElementById('shut').onclick=()=>wardrobes.close();
 

@@ -18,7 +18,7 @@ for(const file of files) {
   assert(file===script || js.includes(file),file);
   assert(read('public/'+file).length>0);
 }
-const model = files.find(f=>f.endsWith('.glb'));
+const model = files.find(f=>f.includes('/architecture-') && f.endsWith('.glb'));
 const packed = gunzipSync(read('public/'+model));
 assert.deepEqual(packed,read('src/textures/packed/architecture.glb'));
 const json=buf=>JSON.parse(buf.toString('utf8',20,20+buf.readUInt32LE(12)));
