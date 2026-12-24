@@ -18,6 +18,14 @@ for(let i=0;i<7;i++){
    assert.equal(bay.glazed,false);
    assert.equal(bay.drawers.length,0);
    assert(bay.safe);
+   const garments=bay.inside.getObjectByName('Long garments');
+   const hanging=new T.Box3().setFromObject(garments,true);
+   assert(hanging.min.y>.827 && hanging.min.y<1);
+   assert(hanging.max.y>2.55 && hanging.max.y<2.888);
+   cabinets.toggleClothes();assert(!garments.visible);
+   const across=new T.Raycaster(new T.Vector3(7.5,2.35,z),new T.Vector3(1,0,0));
+   assert(!across.intersectObject(bay.inside,true).some(hit=>hit.object.parent===bay.inside && hit.distance<.79));
+   cabinets.toggleClothes();assert(garments.visible);
    cabinets.toggleDrawer(1);assert.equal(bay.drawer,null);
    const safeBox=new T.Box3().setFromObject(bay.safe.group,true);
    const clear=new T.Box3(new T.Vector3(7.78,.1379,z-.433),new T.Vector3(8.323,.803,z+.433));

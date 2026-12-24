@@ -85,35 +85,50 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
       folded.rotation.y=.048*Math.sin(i+seed);
     }
   }
-  function shirts(owner,width,seed) {
-    const rail=piece(owner,new THREE.CylinderGeometry(.013,.013,width-.03,14),gold,0,2.18,-.264);
+  function hangingClothes(owner,width,seed,longHang) {
+    const railY=longHang?2.56:2.18;
+    const neck=railY-.077;
+    const rail=piece(owner,new THREE.CylinderGeometry(.013,.013,width-.03,14),gold,0,railY,-.264);
     rail.rotation.z=Math.PI/2;
     const contents=clothing(owner);
-    for(let i=0;i<6;i++) {
-      const x=width*(i-2.75)*.125;
+    if(longHang) contents.name='Long garments';
+    const count=longHang?5:6;
+    for(let i=0;i<count;i++) {
+      const x=longHang?(i-2)*.166:width*(i-2.75)*.125;
       const hook=new THREE.CatmullRomCurve3([[0,-.084],[0,-.036],[.019,-.006],[0,.019],[-.021,-.004]]
         .map(([z,y])=>new THREE.Vector3(0,y,z)));
-      piece(contents,new THREE.TubeGeometry(hook,12,.003,5,false),gold,x,2.18,-.264);
-      const length=.78+.12*Math.sin(i*4+seed);
+      piece(contents,new THREE.TubeGeometry(hook,12,.003,5,false),gold,x,railY,-.264);
+      const length=longHang?[1.52,1.42,1.57,1.46,1.54][i]:.78+.12*Math.sin(i*4+seed);
       // Taper the shoulder and let the hem flare with soft vertical pleats.
       const cloth=linen[(i+seed)%6];
-      const fabric=new THREE.PlaneGeometry(1,1,24,18);
+      const fabric=new THREE.PlaneGeometry(1,1,longHang?56:24,longHang?44:18);
       const p=fabric.attributes.position;
       for(let j=0;j<p.count;j++) {
         const a=(p.getX(j)+.5)*Math.PI*2, v=.5-p.getY(j);
-        const shoulder=Math.min(1,.22+v*5.2);
+        const shoulder=Math.min(1,.22+v*(longHang?11:5.2));
+        const flare=longHang?Math.pow(Math.max(0,(v-.24)/.76),.72):0;
+        const waist=longHang?Math.exp(-(((v-.24)/.072)**2)):0;
         const ripple=(Math.sin(7*a+.75*v+i)*.008+.004*Math.cos(12*a+2*v+seed))*(.24+v);
         fabric.attributes.uv.setXY(j,a*.31,v*length*2);
-        p.setXYZ(j,(.025+.012*v+ripple)*Math.cos(a),-length*v+.012*v*Math.sin(4*a+i),
-          (.19+.025*v+ripple)*Math.sin(a)*shoulder);
+        p.setXYZ(j,(.025+.012*v+ripple+.024*flare-.006*waist)*Math.cos(a),-length*v+.012*v*Math.sin(4*a+i),
+          (.19+.025*v+ripple+.013*flare-.049*waist)*Math.sin(a)*shoulder);
       }
       fabric.computeVertexNormals();
-      piece(contents,fabric,cloth,x,2.103,-.264);
+      piece(contents,fabric,cloth,x,neck,-.264);
+      // Follow the folded cloth around the hem with two thin zari borders.
+      if(longHang && i%2===0) {
+        for(const row of [41,43]){
+          const points=[];
+          for(let k=0;k<56;k++) points.push(new THREE.Vector3().fromBufferAttribute(p,row*57+k));
+          const border=new THREE.CatmullRomCurve3(points,true);
+          piece(contents,new THREE.TubeGeometry(border,84,row===41 ? .003 : .007,6,true),gold,x,neck,-.264);
+        }
+      }
       // Open neck band and hanging sleeves, with a second band at each cuff.
-      const collar=piece(contents,new THREE.CylinderGeometry(.042,.054,.042,18,1,true),cloth,x,2.093,-.264);
+      const collar=piece(contents,new THREE.CylinderGeometry(.042,.054,.042,18,1,true),cloth,x,neck-.01,-.264);
       collar.scale.x=.57;
       for(const side of [-1,1]){
-        const drop=length*(i%3===1?.36:.76);
+        const drop=longHang?(i%2===0 ? .28 : .56):length*(i%3===1?.36:.76);
         const sleeve=new THREE.CylinderGeometry(.056,.037,drop,12,8,true);
         const pos=sleeve.attributes.position;
         for(let k=0;k<pos.count;k++){
@@ -122,8 +137,8 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
           pos.setXYZ(k,pos.getX(k)*.52+fold,pos.getY(k),pos.getZ(k)+side*.056*t);
         }
         sleeve.computeVertexNormals();
-        piece(contents,sleeve,cloth,x,2.023-drop/2,-.264+side*.145);
-        const cuff=piece(contents,new THREE.CylinderGeometry(.039,.039,.032,12),cloth,x,2.023-drop,-.264+side*.201);
+        piece(contents,sleeve,cloth,x,neck-.08-drop/2,-.264+side*.145);
+        const cuff=piece(contents,new THREE.CylinderGeometry(.039,.039,.032,12),cloth,x,neck-.08-drop,-.264+side*.201);
         cuff.scale.x=.57;
       }
     }
@@ -220,16 +235,18 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
     box(body,lining,0,1.46,-.554,width,2.92,.022);
     for(const side of [-1,1]) box(body,wood,side*(width/2-.01),1.46,-.273,.02,2.92,.546);
     box(body,wood,0,.058,-.28,width,.116,.52);
-    shelf(.126); shelf(2.35); shelf(2.90);
-    for(const y of [2.32,2.865]) box(body,mats.warmCoveGlow,0,y,-.055,width-.055,.012,.012);
+    shelf(.126); shelf(2.90);
+    if(!safeBay) shelf(2.35);
+    for(const y of safeBay?[2.865]:[2.32,2.865]) box(body,mats.warmCoveGlow,0,y,-.055,width-.055,.012,.012);
     // Recessed warm diffusers behind the door rails, clear of the runners.
     for(const side of [-1,1]) {
       const x=side*(width/2-.028);
-      box(inside,gold,x,1.58,-.084,.016,1.49,.014);
-      box(inside,mats.warmCoveGlow,x,1.58,-.075,.009,1.47,.005);
+      const extension=safeBay ? .54 : 0;
+      box(inside,gold,x,1.58+extension/2,-.084,.016,1.49+extension,.014);
+      box(inside,mats.warmCoveGlow,x,1.58+extension/2,-.075,.009,1.47+extension,.005);
     }
     const contents=clothing(inside);
-    stack(contents,-.12,2.363,3,index);
+    if(!safeBay) stack(contents,-.12,2.363,3,index);
     if(luggageBay) {
       // No centre stile or front lip to obstruct rolling cases out of the bay.
       for(const y of [luggageShelf,linenShelf]) {
@@ -244,7 +261,7 @@ export function buildWardrobes(parent, mats, textile, safeModel) {
       for(const y of [1.18,1.56,1.94]) shelf(y);
       stack(contents,.1,1.192,4,index);
       stack(contents,-.1,1.572,3,index+1);
-    } else shirts(inside,width,index);
+    } else hangingClothes(inside,width,index,safeBay);
     if(!luggageBay) shelf(.815);
     if(safeBay) {
       box(inside,gold,0,.815,-.014,width-.044,.006,.002);

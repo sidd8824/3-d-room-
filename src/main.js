@@ -383,7 +383,7 @@ function syncStorage() {
     label.textContent=bay.luggageBay
       ? 'Luggage · '+width+' × 54 cm · Lower 84 cm high · Upper 77 cm high'
       : bay.safeBay
-      ? 'Wardrobe '+(bay.index+1)+' · Built-in safe (84 × 47 × 64 cm)'
+      ? 'Wardrobe '+(bay.index+1)+' · Long hang (173 cm) · Built-in safe'
       : (drawer?'Drawer':'Wardrobe '+(bay.index+1))+' · Approx. '+width+' cm wide × '+depth+' cm deep';
   } else label.textContent=activeViewId==='wardrobes'
     ? 'Open the left doors for the safe · right doors for luggage'
