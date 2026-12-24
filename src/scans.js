@@ -1,3 +1,4 @@
+import {loader} from './textureLoader.js';
 import hidecolor from './textures/daylight/hide-color.jpg';
 import hidenormal from './textures/daylight/hide-normal.jpg';
 import hiderough from './textures/daylight/hide-rough.jpg';
@@ -21,7 +22,6 @@ import oakcolor from './textures/daylight/oak-color.jpg';
 import oaknormal from './textures/daylight/oak-normal.jpg';
 import oakrough from './textures/daylight/oak-rough.jpg';
 
-const loader=new THREE.TextureLoader();
 async function surface(urls,u,v){
   const [map,normalMap,roughnessMap]=await Promise.all(urls.map(url=>loader.loadAsync(url)));
   for(const texture of [map,normalMap,roughnessMap]){

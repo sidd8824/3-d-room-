@@ -1,3 +1,4 @@
+import {loader} from './textureLoader.js';
 import {linen,boucle} from './scans.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as THREE from 'three';
@@ -9,11 +10,22 @@ async function loadGeometry() {
   const source = typeof geometry === 'string' ? await fetch(geometry) : new Response(geometry);
   if (!source.ok) throw new Error('Architecture download failed ('+source.status+')');
   const stream = source.body.pipeThrough(new DecompressionStream('gzip'));
-  return new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(), '');
+  const gltf = new GLTFLoader();
+  let decoder;
+  if (import.meta.env.HOSTED) {
+    const {DRACOLoader} = await import('three/examples/jsm/loaders/DRACOLoader.js');
+    decoder = new DRACOLoader().setDecoderPath(import.meta.env.DECODERS).setWorkerLimit(2);
+    gltf.setDRACOLoader(decoder);
+  }
+  try {
+    return await gltf.parseAsync(await new Response(stream).arrayBuffer(), '');
+  } finally {
+    decoder?.dispose();
+  }
 }
 const [{scene}, rugMap] = await Promise.all([
   loadGeometry(),
-  new THREE.TextureLoader().loadAsync(rugUrl),
+  loader.loadAsync(rugUrl),
 ]);
 rugMap.colorSpace = THREE.SRGBColorSpace;
 rugMap.anisotropy = 4;

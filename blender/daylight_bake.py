@@ -1,4 +1,5 @@
 """Bake diffuse daylight bounce only. Direct sun remains a real-time shadow caster."""
+import sys
 from pathlib import Path
 import bpy as b
 import numpy as np
@@ -37,15 +38,42 @@ def bake(obj,name,w,h):
     img.filter(ImageFilter.GaussianBlur(2)).save(root/f'src/textures/daylight/{name}-bounce.jpg',quality=94)
     nodes.remove(target)
 
-for count,name in [(6497,'duvet'),(3219,'runner')]:
-    obj=next(o for o in s.objects if o.type=='MESH' and len(o.data.vertices)==count)
-    bake(obj,name,256,256 if name=='duvet' else 96)
-s.objects['Floor_Oak'].hide_render=True
-s.objects['Bed_Rug'].hide_render=True
-b.ops.mesh.primitive_plane_add(size=2,location=(2.25,-3.05,.002))
-plane=b.context.object
-plane.scale=(2.26,3.06,1)
-mat=b.data.materials.new('Ground')
-mat.use_nodes=True
-plane.data.materials.append(mat)
-bake(plane,'floor',448,608)
+def bake_shell():
+    # Oriented receivers just inside the finishes, one at a time. Blender
+    # coordinates are (east, -south, up). UV origins match src/daylight.js.
+    for name,origin,u,v in [
+        ('ceiling',(0,0,3.23),(4.5,0,0),(0,-6.10,0)),
+        ('west',(.052,0,0),(0,-6.10,0),(0,0,3.25)),
+        ('south',(0,-6.05,0),(4.5,0,0),(0,0,3.25)),
+        ('east',(4.37,0,0),(0,-4.52,0),(0,0,3.25)),
+    ]:
+        uv=[(0,0),(1,0),(1,1),(0,1)]
+        mesh=b.data.meshes.new(name)
+        verts=[np.array(origin)+x*np.array(u)+y*np.array(v) for x,y in uv]
+        mesh.from_pydata(verts,[],[(0,3,2,1) if name in ('west','south') else (0,1,2,3)])
+        layer=mesh.uv_layers.new()
+        for loop in mesh.loops:
+            layer.data[loop.index].uv=uv[loop.vertex_index]
+        receiver=b.data.objects.new(name,mesh)
+        s.collection.objects.link(receiver)
+        mat=b.data.materials.new(name)
+        mat.use_nodes=True
+        mesh.materials.append(mat)
+        bake(receiver,name,round(np.linalg.norm(u)*64),round(np.linalg.norm(v)*64))
+        b.data.objects.remove(receiver,do_unlink=True)
+
+if '--shell' in sys.argv:
+    bake_shell()
+else:
+    for count,name in [(6497,'duvet'),(3219,'runner')]:
+        obj=next(o for o in s.objects if o.type=='MESH' and len(o.data.vertices)==count)
+        bake(obj,name,256,256 if name=='duvet' else 96)
+    s.objects['Floor_Oak'].hide_render=True
+    s.objects['Bed_Rug'].hide_render=True
+    b.ops.mesh.primitive_plane_add(size=2,location=(2.25,-3.05,.002))
+    plane=b.context.object
+    plane.scale=(2.26,3.06,1)
+    mat=b.data.materials.new('Ground')
+    mat.use_nodes=True
+    plane.data.materials.append(mat)
+    bake(plane,'floor',448,608)

@@ -1,0 +1,11 @@
+{
+  "name": "suite-asset-encoder",
+  "private": true,
+  "scripts": { "encode": "node encode.mjs" },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gpu-tex-enc/basis": "1.16.4",
+    "draco3dgltf": "1.5.9"
+  }
+}

@@ -22,3 +22,36 @@ For hosting, serve the entire generated `public/` directory over HTTP. Its
 `index.html` loads a versioned script, textures and compressed geometry from
 `assets/`. Vercel caches these content-hashed files across visits. Keep the
 HTML outside the immutable cache rule so new releases can update asset URLs.
+
+## TV and lighting
+
+Open the Wave Dresser view and tap the screen above the mirror to switch
+between reflective standby glass and a still landscape. Direct lighting,
+mirror reflections and wardrobe shadows remain live. The room uses Cycles
+indirect daylight on the ceiling, west and south walls, east timber panels,
+floor, rug and bedding. Lighting moods vary the contribution of these maps.
+
+To regenerate the bedroom shell maps, use the Python environment described
+in `blender/README.md` and run `python blender/daylight_bake.py --shell`.
+The existing bedding and floor baking command remains separate.
+
+## Hosted assets
+
+The hosted build uses Draco geometry and ten KTX2 color textures with mipmaps.
+Normal and roughness maps retain their original precision. The codecs ship
+with the tour, with no external CDN dependency. The portable HTML uses the
+original images and geometry so it can run from disk without worker downloads.
+
+The generated assets in `src/textures/packed` are committed. When changing
+the architecture or scanned color maps, regenerate them before rebuilding.
+
+```sh
+npm --prefix tools/compress ci --ignore-scripts --omit=optional
+npm --prefix tools/compress run encode
+npm run build
+node tests/build.mjs
+```
+
+The encoder uses the packaged Basis Universal executable by default. Set
+`BASISU` to an absolute binary path to override it. Keep the resample heights
+in `tools/compress/encode.mjs` aligned to four pixels when replacing scans.

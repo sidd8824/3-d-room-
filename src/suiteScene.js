@@ -1,3 +1,5 @@
+import {mountTelevision} from './television.js';
+import {installShellBounce} from './daylight.js';
 import {constrain, clearWalk} from './navigation.js';
 import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
@@ -167,7 +169,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   // SOUTH OUTER WALL (Z = 6.20, X: 0..8.38) with SW Bedroom Entrance Door (X: 0.28..1.25)
   addBox(suite, 0.4, CEIL_H, T, mats.wallPlasterMat, 0.1, CEIL_H * 0.5, 6.2);
-  addBox(suite, 7.35, CEIL_H, T, mats.wallPlasterMat, 4.88, CEIL_H * 0.5, 6.2);
+  addBox(suite, 3.295, CEIL_H, T, mats.wallPlasterMat, 2.8525, CEIL_H * 0.5, 6.2);
+  addBox(suite, 4.055, CEIL_H, T, mats.wallPlasterMat, 6.5275, CEIL_H * 0.5, 6.2);
   addBox(suite, 0.905, CEIL_H - 2.42, T, mats.wallPlasterMat, 0.7525, 2.42 + (CEIL_H - 2.42) * 0.5, 6.2);
 
   // South-West Entrance Door (Dark Walnut with vertical brass inlay & architectural lever)
@@ -374,6 +377,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     };
     return panel;
   }
+  const television=mountTelevision(suite,mirror,Z_CENTER);
   const frame = dresser.getObjectByName('mirror');
   const glass = frame.children.find(m => m.material === furniture.mirrorGlass && m.position.z > -.208);
   const reflection=mirror(glass.geometry,'bed');
@@ -636,7 +640,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     { id: 'dress', name: 'Walk-In Dress', mode: 'walk', pos: [6.32, 1.46, 3.72], target: [6.32, 1.07, 5.78], showCeiling: true },
     { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.18, EYE_H, 3.04], target: [6.17, 1.19, 0.72], showCeiling: true },
     { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [4.2, 9.8, 11.4], target: [4.2, 0.6, 3.05], showCeiling: false },
-    { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.11, 1.28, 3.58], target: [.36, .85, Z_CENTER], showCeiling: true },
+    { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.18, 1.37, 3.65], target: [.30, 1.17, Z_CENTER], showCeiling: true },
     { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [3.12,1.26,5.51], target: [.43,.84,4.88], showCeiling: true },
     { id: 'wardrobes', name: 'Side Wardrobes', mode: 'walk', pos: [5.36,1.46,4.54], target: [7.78,1.39,4.54], showCeiling: true },
     { id:'entry', name:'Entrance Wall', mode:'walk', pos:[2.8,1.46,3.66], target:[2.55,1.49,6.1], showCeiling:true },
@@ -717,6 +721,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     mats.setPendantEmissive(circuits.pendants.on, m.emissiveBoost);
     mats.setCoveEmissive(circuits.coves.on, m.emissiveBoost);
     setBounce(m.daylight);
+    setShellBounce(m.daylight);
     mats.setWindowDaylight(m.daylight);
 
     if (onMoodBloom) onMoodBloom(m.bloom);
@@ -755,6 +760,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     }
   }
 
+  const setShellBounce=installShellBounce(suite,ceilingGroup,westWalnut,mats);
+
   // Batch fixed joinery within each visibility group without touching click targets.
   for (const group of [suite, ceilingGroup, ...Object.values(westStyles)]) {
     const batches = new Map();
@@ -792,6 +799,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   return {
     views,
+    television,
     wardrobes,
     walkableMeshes,
     suite,

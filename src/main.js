@@ -1,3 +1,5 @@
+import {renderer} from './renderer.js';
+import {loader} from './textureLoader.js';
 import {approach} from './approach.js';
 import { passage } from './passage.js';
 import * as THREE from 'three';
@@ -80,10 +82,7 @@ const ArchPhotoGradeShader = {
 };
 
 const container = document.getElementById('viewport');
-const renderer = new THREE.WebGLRenderer({
-  antialias: false,
-  powerPreference: 'high-performance',
-});
+loader.dispose?.(); // Static texture imports have finished. Release decoder workers.
 // Size once per viewport, never in response to camera motion.
 // Draw near opaque surfaces first. This lets the GPU skip fragment shading
 // for the walls, cabinet interiors and fittings behind them.
@@ -351,6 +350,7 @@ function raycastDestination(clientX,clientY) {
   collect(world.suite);
   const hit=raycaster.intersectObjects(picks,false)[0];
   if(!hit || hit.point.z<-.2 || hit.point.x>8.6) return null;
+  if(hit.object===world.television.screen) return hit;
   const goal=approach(camera.position,hit.point,EYE_H+eyeOffset);
   if(!goal) return null;
   hit.goal=goal;
@@ -459,6 +459,13 @@ dom.addEventListener('pointermove', (e) => {
     return;
   }
   const hit = raycastDestination(e.clientX, e.clientY);
+  if(hit?.object===world.television.screen){
+    dom.title=world.television.on?'Turn TV off':'Turn TV on';
+    dom.style.cursor='pointer';
+    if(reticleGroup.visible) markDirty();
+    reticleGroup.visible=false;
+    return;
+  }
   if (hit) {
     const normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
     reticleGroup.position.copy(hit.point).addScaledVector(normal,.012);
@@ -495,6 +502,11 @@ dom.addEventListener('pointerup', (e) => {
     const hit = raycastDestination(e.clientX, e.clientY);
     if (hit) {
       reticleGroup.visible=false;
+      if(hit.object===world.television.screen){
+        world.television.toggle();
+        markDirty(false,true);
+        return;
+      }
       const targetPos=hit.goal?.end ?? new THREE.Vector3(hit.point.x,EYE_H+eyeOffset,hit.point.z);
 
       if (mode === 'orbit') {

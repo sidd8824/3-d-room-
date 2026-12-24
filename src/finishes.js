@@ -1,10 +1,10 @@
+import {loader} from './textureLoader.js';
 import * as T from 'three';
 import landscape from './textures/daylight/ranges.jpg';
 import color from './textures/daylight/plaster-color.jpg';
 import normal from './textures/daylight/plaster-normal.jpg';
 import roughness from './textures/daylight/plaster-rough.jpg';
 
-const loader = new T.TextureLoader();
 const [painting,map,normalMap,roughnessMap] = await Promise.all(
   [landscape,color,normal,roughness].map(url=>loader.loadAsync(url)));
 painting.colorSpace = map.colorSpace = T.SRGBColorSpace;
@@ -13,6 +13,7 @@ for (const tex of [map,normalMap,roughnessMap]) {
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.anisotropy = 4;
 }
+export {painting};
 export const plaster = {map,normalMap,roughnessMap};
 
 // Project the same piece of plaster or stone across adjacent wall segments.
