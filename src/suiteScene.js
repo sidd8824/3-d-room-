@@ -784,7 +784,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   ceilingGroup.updateMatrixWorld(true);
   for (const rootGrp of [suite, ceilingGroup]) {
     rootGrp.traverse((obj) => {
-      if (obj.isMesh && obj !== reflection) {
+      if (obj.isMesh) {
         obj.matrixAutoUpdate = false;
       }
     });
