@@ -21,3 +21,4 @@ const finalHtml = tpl.replace('/*__BUNDLE__*/', () => js);
 
 fs.writeFileSync(outHtml, finalHtml, 'utf8');
 console.log(`Built ${outHtml} (${(finalHtml.length / 1024).toFixed(1)} KB)`);
+fs.writeFileSync(path.join(root,'wave-dresser.html'),finalHtml.replace('<body>','<body data-dresser>'),'utf8');

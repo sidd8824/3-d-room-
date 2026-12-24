@@ -41,6 +41,23 @@
   .act-btn.active { background: #9c7432; border-color: #9c7432; }
   .act-btn.secondary { background: rgba(255,255,255,0.92); color: #1c1917; }
   .act-btn.secondary:hover { background: #fff; }
+  #piece-list {max-height:65vh;overflow:auto;}
+  @media(max-width:850px){
+    .top {flex-direction:column;gap:6px}
+    #piece-list {flex-direction:row;width:100%;max-height:12vh}
+    .piece-btn {flex:0 0 150px}
+    .hint,#piece-sub {display:none}
+    .actions {margin:auto}
+    .act-btn {padding:8px}
+    #hud {padding:8px}
+  }
+  [data-dresser] .title-box,[data-dresser] .hint {background:transparent;border:0;color:#c4b9a7}
+  [data-dresser] #piece-title {color:#faf7ef;font-family:Georgia,serif;font-size:24px;font-weight:400}
+  [data-dresser] .kicker,[data-dresser] #piece-sub {color:#d8bc95}
+  [data-dresser] .act-btn {background:#e9d4af;color:#231e1a}
+  [data-dresser] .secondary {background:#363638;color:white;border-color:#555}
+  [data-dresser] .act-btn.secondary:hover,[data-dresser] .act-btn.secondary.active {background:#63523e;color:white}
+  .actions {flex-wrap:wrap;justify-content:center}
 </style>
 </head>
 <body>
