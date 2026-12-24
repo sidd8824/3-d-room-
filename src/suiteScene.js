@@ -1,3 +1,4 @@
+import {furnishSpa} from './spa.js';
 import {mountTelevision} from './television.js';
 import {installShellBounce} from './daylight.js';
 import {constrain, clearWalk} from './navigation.js';
@@ -583,11 +584,11 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   bathOnyx.position.set(0, 1.55, 0.295);
   vanity.add(bathOnyx);
   vessel(vanity,mats,.294,.193,.145,.886,.025);
-  addLocalStrut(vanity, 0, 0.88, 0.18, 0, 1.18, 0.18, 0.015, mats.brushedBrassMat);
-  addLocalStrut(vanity, 0, 1.16, 0.18, 0, 1.12, 0.04, 0.013, mats.brushedBrassMat);
-  addLocalStrut(vanity,0,.883,.18,0,.901,.18,.034,brass);
+  addLocalStrut(vanity, 0, 0.88, 0.235, 0, 1.18, 0.235, 0.015, mats.brushedBrassMat);
+  addLocalStrut(vanity, 0, 1.16, 0.235, 0, 1.12, 0.04, 0.013, mats.brushedBrassMat);
+  addLocalStrut(vanity,0,.883,.235,0,.901,.235,.034,brass);
   addLocalStrut(vanity,0,1.12,.04,0,1.098,.04,.014,brass);
-  addLocalStrut(vanity,0,1.19,.18,0,1.19,.102,.007,brass);
+  addLocalStrut(vanity,0,1.19,.235,0,1.19,.157,.007,brass);
   const mHalo = new THREE.Mesh(new THREE.CircleGeometry(0.46, 96), mats.warmCoveGlow);
   mHalo.rotation.y = Math.PI;
   mHalo.position.set(0, 1.68, 0.285);
@@ -601,6 +602,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   mDisk.position.set(0, 1.68, 0.27);
   vanity.add(mDisk);
   suite.add(vanity);
+  furnishSpa(suite,mats,furniture,addBox,addLocalStrut);
 
   addCircuitLight('suiteAmbient', 0xfff4e4, 3.25, 7.2, 1.6, 6.5, 2.88, 1.7);
 
@@ -629,13 +631,13 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [1.94, EYE_H, 3.68], target: [1.85, 1.58, 0.05], showCeiling: true },
     { id: 'west_wall', name: 'Opposite Wall', mode: 'walk', pos: [3.36, 1.38, 3.61], target: [0.29, 1.18, Z_CENTER], showCeiling: true },
     { id: 'dress', name: 'Walk-In Dress', mode: 'walk', pos: [6.32, 1.46, 3.72], target: [6.32, 1.07, 5.78], showCeiling: true },
-    { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.18, EYE_H, 3.04], target: [6.17, 1.19, 0.72], showCeiling: true },
+    { id: 'bathroom', name: 'Master Spa Bath', mode: 'walk', pos: [6.09, 1.46, 3.09], target: [6.06, 1.31, 0.72], showCeiling: true },
     { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [4.2, 9.8, 11.4], target: [4.2, 0.6, 3.05], showCeiling: false },
     { id: 'dresser', name: 'Wave Dresser', mode: 'walk', pos: [2.18, 1.37, 3.65], target: [.30, 1.17, Z_CENTER], showCeiling: true },
     { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [6.45, 1.32, 5.08], target: [5.38, 0.92, 3.82], showCeiling: true },
     { id: 'wardrobes', name: 'Side Wardrobes', mode: 'walk', pos: [5.36,1.46,4.54], target: [7.78,1.39,4.54], showCeiling: true },
     { id:'entry', name:'Entrance Wall', mode:'walk', pos:[2.8,1.46,3.66], target:[2.55,1.49,6.1], showCeiling:true },
-    { id:'basin', name:'Spa Vanity', mode:'walk', pos:[7.08,1.49,1.69], target:[7.73,1.34,3.28], showCeiling:true },
+    { id:'basin', name:'Spa Vanity', mode:'walk', pos:[7.12,1.47,1.62], target:[7.73,1.29,3.28], showCeiling:true },
   ];
 
   // Exact CAD Wall & Fixed Architectural Collision AABBs

@@ -78,18 +78,6 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   // Stone slab joints, shower perimeter channels and a floating bath shelf.
   for(const x of [4.86,6.66,6.825,7.239,8.03]) box(suite,.006,3.06,.005,trim,x,1.53,.037,false);
   for(const z of [1.38,2.05,3.21]) box(suite,.005,3.07,.006,trim,4.737,1.535,z,false);
-  // Backlit stone panel inside the brass frame. The separate face leaves
-  // the marble wall UVs intact and shares the onyx lighting control.
-  const inset=new T.Mesh(new T.PlaneGeometry(1.708,1.47),mats.onyxWaveMat);
-  inset.position.set(5.76,1.786,.044);
-  suite.add(inset);
-  box(suite,1.72,.055,.19,mats.marbleFloorMat,5.76,1.025,.134);
-  box(suite,1.68,.012,.016,light,5.76,.992,.204,false);
-  box(suite,1.78,.019,.015,gold,5.76,2.53,.049,false);
-  for(const x of [4.90,6.62]) {
-    box(suite,.026,1.48,.026,gold,x,1.78,.055,false);
-    box(suite,.034,1.39,.036,light,x,1.78,.081,false);
-  }
   // Two folded spa towels on a wall-mounted rail.
   for(const z of [1.41,2.03]) box(suite,.104,.028,.028,gold,4.787,1.29,z);
   box(suite,.024,.024,.648,gold,4.838,1.29,1.72);
@@ -125,8 +113,8 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   box(suite,.026,.42,.038,gold,7.58,1.15,1.48);
   for(const y of [.96,1.34]) box(suite,.018,.018,.065,gold,7.58,y,1.45);
   // Grouped cut-glass and ceramic bottles, with separate collars and caps.
-  for (const [x,y,z,h,body] of [[5.12,1.053,.135,.19,wood],[5.23,1.053,.145,.15,mats.ceramicWhite],
-    [5.33,1.053,.134,.12,bronze],[7.83,1.64,.11,.21,wood],[7.94,1.64,.11,.17,mats.ceramicWhite],[8.16,.886,2.99,.17,wood],[8.05,.886,3.05,.12,mats.ceramicWhite]]) {
+  for (const [x,y,z,h,body] of [[5.12,1.053,.176,.19,wood],[5.23,1.053,.185,.15,mats.ceramicWhite],
+    [5.33,1.053,.174,.12,bronze],[7.83,1.64,.11,.21,wood],[7.94,1.64,.11,.17,mats.ceramicWhite],[8.16,.886,2.99,.17,wood],[8.05,.886,3.05,.12,mats.ceramicWhite]]) {
     const profile=[[0,0],[.033,0],[.038,.003],[.039,.009],[.039,h-.018],
       [.037,h-.011],[.03,h-.005],[.017,h],[.015,h+.01],[0,h+.01]];
     const bottle=new T.Mesh(new T.LatheGeometry(profile.map(([r,v])=>new T.Vector2(r,v)),32),body);
