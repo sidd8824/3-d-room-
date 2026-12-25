@@ -73,10 +73,6 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
     box(suite,.052,2.355,.252,wood,x,1.1775,3.46);
     box(suite,.012,2.355,.012,gold,x,1.1775,3.591,false);
   }
-  for(const z of [3.89,5.68]) {
-    box(ceiling,3.45,.042,.078,bronze,6.54,3.204,z,false);
-    box(ceiling,3.36,.008,.024,light,6.54,3.18,z,false);
-  }
   box(ceiling,3.02,.16,.59,wood,6.27,3.005,5.79,false);
   box(ceiling,2.99,.018,.026,light,6.27,2.93,5.485,false);
   box(ceiling,.59,.16,1.92,wood,8.065,3.005,4.53,false);

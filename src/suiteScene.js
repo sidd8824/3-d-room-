@@ -1,3 +1,4 @@
+import {fitCeilings} from './suiteCeilings.js';
 import {furnishSpa} from './spa.js';
 import {mountTelevision} from './television.js';
 import {installShellBounce} from './daylight.js';
@@ -598,16 +599,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // The roof must cast a shadow to block sunlight above the partition.
   const roof=addBox(ceilingGroup,3.85,.18,6.26,mats.ceilingPlasterMat,6.55,CEIL_H+.08,3.05);
   roof.receiveShadow=false;
-  addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 0.16, false);
-  addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 3.2, false);
-  addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 3.72, false);
-  addBox(ceilingGroup, 3.68, 0.16, 0.32, mats.ceilingPlasterMat, 6.54, CEIL_H - 0.08, 5.94, false);
-  addBox(ceilingGroup, 3.2, 0.02, 0.03, mats.warmCoveGlow, 6.54, CEIL_H - 0.04, 0.33, false);
-  addBox(ceilingGroup, 3.2, 0.02, 0.03, mats.warmCoveGlow, 6.54, CEIL_H - 0.04, 3.03, false);
-  addDownlight(5.65, 4.55);
-  addDownlight(7.05, 4.55);
-  addDownlight(5.75, 1.75);
-  addDownlight(7.55, 2.35);
+  fitCeilings(ceilingGroup,mats);
 
   // =========================================================================
   // 8. CAMERA VIEWS (Default opens straight into the iconic "Onyx Wave" Hero Photo Angle!)
@@ -625,6 +617,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     { id: 'vanity', name: 'Vanity & Stool', mode: 'walk', pos: [6.45, 1.32, 5.08], target: [5.38, 0.92, 3.82], showCeiling: true },
     { id: 'wardrobes', name: 'Side Wardrobes', mode: 'walk', pos: [5.36,1.46,4.54], target: [7.78,1.39,4.54], showCeiling: true },
     { id:'entry', name:'Entrance Wall', mode:'walk', pos:[2.8,1.46,3.66], target:[2.55,1.49,6.1], showCeiling:true },
+    { id:'butterflies', name:'Butterfly Chandelier', mode:'walk', pos:[5.04,1.68,4.93], target:[6.38,2.89,4.4], showCeiling:true },
+    { id:'spa_ceiling', name:'Spa Ceiling', mode:'walk', pos:[6.4,1.5,3.14], target:[6.54,3.04,1.6], showCeiling:true },
     { id:'basin', name:'Spa Vanity', mode:'walk', pos:[7.12,1.47,1.62], target:[7.73,1.29,3.28], showCeiling:true },
   ];
 
