@@ -596,10 +596,10 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addCircuitLight('suiteAmbient', 0xfff4e4, 3.25, 7.2, 1.6, 6.5, 2.88, 1.7);
 
   // Dress & Bath Ceilings + Coves + Downlights
-  // The roof must cast a shadow to block sunlight above the partition.
-  const roof=addBox(ceilingGroup,3.85,.18,6.26,mats.ceilingPlasterMat,6.55,CEIL_H+.08,3.05);
+  // The roof must cast a shadow to block sunlight above the partition, sitting cleanly above the 3.33m dress coffer.
+  const roof=addBox(ceilingGroup,3.85,.16,6.26,mats.ceilingPlasterMat,6.55,3.46,3.05);
   roof.receiveShadow=false;
-  fitCeilings(ceilingGroup,mats);
+  const suiteFittings = fitCeilings(ceilingGroup,mats);
 
   // =========================================================================
   // 8. CAMERA VIEWS (Default opens straight into the iconic "Onyx Wave" Hero Photo Angle!)
@@ -698,6 +698,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     mats.setPendantEmissive(circuits.pendants.on, m.emissiveBoost);
     mats.setCoveEmissive(circuits.coves.on, m.emissiveBoost);
     customCeiling.setCoveVisual(circuits.coves.on, m.emissiveBoost);
+    suiteFittings.syncGlow(circuits.coves.on, circuits.chandelier.on, m.emissiveBoost);
     setBounce(m.daylight);
     setShellBounce(m.daylight);
     mats.setWindowDaylight(m.daylight);
