@@ -10,22 +10,33 @@ const ease = THREE.MathUtils.smoothstep;
 //   Bed_Plinth:   X in [0.16, 2.66], Z in [5.26, 7.44], topY = 0.34
 const BED_CZ = 6.35;
 const MAT_TOP = 0.56;
+const PILLOW_CZ = BED_CZ + 0.102;
+
+// Tailored wool panel across the lower bed. Share the cut between the contact
+// gradient, loft compression and wool mesh so moving its hem moves all three.
+const throwStart = u => 1.41 + 0.044 * sin(6.4 * u + 0.35)
+  + 0.033 * cos(13.5 * u - 0.7) + 0.016 * sin(23 * u);
+const throwEnd = u => 2.145 + 0.019 * sin(5.2 * u - 0.9) + 0.013 * cos(11.8 * u + 0.4);
+function throwCoverage(u, x, blur) {
+  return ease(x, throwStart(u) - blur, throwStart(u) + blur)
+    * (1 - ease(x, throwEnd(u) - blur, throwEnd(u) + blur));
+}
 
 // ---------------------------------------------------------------------------
 // 1. HIGH-RES PLUSH FOLDED IVORY DUVET (144 x 110 grid)
-//    Covers X in [0.96, 2.58], Z in [5.32, 7.38]
+//    Covers X in [1.05, 2.58], Z in [5.32, 7.38]
 //    Features rolled plush fold-over top cuff, multi-harmonic creases,
 //    continuous corner-aware gravity drape over foot & sides, vertex-color
 //    contact AO, and sewn TubeGeometry hem binding.
 // ---------------------------------------------------------------------------
 function duvetPoint(u, v) {
-  // u in [0, 1] spans bed width Z: 5.10 .. 7.60 (unwrapped cloth width that folds down sides to Z in [5.32, 7.38])
+  // u spans the 2.34 m of flat cloth before bending around both sides.
   // v in [0, 1] spans bed length X: top rolled cuff -> body -> foot drape
   const zRaw = (u - 0.5) * 2.34; // local offset from BED_CZ (-1.17 .. +1.17)
-  // Top cuff region v in [0, 0.16] wraps up & rolls gracefully back into X in [0.96, 1.24]
+  // Top cuff region v in [0, 0.16] wraps up & rolls gracefully back into X in [1.05, 1.24]
   const cuffPhase = min(1.0, v / 0.16);
   const xBase = v < 0.16
-    ? 0.99 - 0.032 * sin(cuffPhase * PI) + 0.25 * (cuffPhase * cuffPhase)
+    ? 1.10 - 0.072 * sin(cuffPhase * PI) + 0.14 * cuffPhase * cuffPhase
     : 1.24 + ((v - 0.16) / 0.84) * 1.48; // extends to 2.72 unwrapped -> drapes cleanly around foot X=2.52 to ~2.58
 
   // Continuous corner-aware bend & drape over mattress sides (|z| > 0.87) and foot (x > 2.43)
@@ -49,17 +60,22 @@ function duvetPoint(u, v) {
     + 0.007 * sin(24.0 * zRaw + sin(7.0 * zRaw))
     + 0.004 * cos(41.0 * zRaw - 4.0 * xBase);
   const cornerFold = sin(12.0 * Math.atan2(dx, dz) + len * 6.5) * 0.026;
-  const ripple = edge * (nz * nz * sidePleat + nx * nx * footPleat + abs(nx * nz) * cornerFold * 1.8);
+  // The weight of the upturned cuff gathers the near selvage into narrow
+  // fan folds. Tension eases towards the smoother exposed foot.
+  const gather = puff((xBase - 1.18) / 0.19);
+  const fan = 0.017 * gather * sin(76 * xBase - 19 * dz + sin(32 * xBase + dz * 9));
+  const ripple = edge * (nz * nz * (sidePleat * (1 - 0.58 * ease(xBase, 2.1, 2.4)) + fan) + nx * nx * footPleat + abs(nx * nz) * cornerFold * 1.8);
 
-  // Reach outward along bend & soft fall; stay cleanly above platform plinth ledge (Y >= 0.365)
-  const reach = R * sin(bend) + 0.15 * fall + ripple + edge * 0.018;
+  // The bound edges turn back in toward the mattress at the upholstered ledge.
+  const tuck = ease(max(dx, dz), 0.21, 0.30);
+  const reach = R * sin(bend) + 0.15 * fall + ripple + edge * 0.018 - tuck * 0.024;
   const drapeDrop = R * (1.0 - cos(bend)) + fall * 0.66;
 
-  // Plush rolled fold-over top cuff (X ~ 0.96 .. 1.24) with thick organic hand-folded creases
+  // Plush rolled fold-over top cuff (X ~ 1.05 .. 1.24) with thick organic hand-folded creases
   const cuffBell = puff((v - 0.085) / 0.072);
   const cuffCrease = -0.026 * puff((v - 0.162) / 0.028);
   const cuffWave = (0.014 * sin(8.5 * zRaw + 0.5) + 0.009 * cos(16.0 * zRaw - 0.8) + 0.005 * sin(29.0 * zRaw)) * cuffBell;
-  const cuffLoft = (0.082 * cuffBell + cuffCrease + cuffWave) * (1.0 - 0.72 * ease(dz, 0.0, 0.18));
+  const cuffLoft = (0.104 * cuffBell + cuffCrease + cuffWave) * (1.0 - 0.55 * ease(dz, 0.0, 0.18));
 
   // Natural down-filled loft pockets & multi-harmonic creases across duvet top
   const topLoft = ease(v, 0.02, 0.12) * (1.0 - 0.35 * ease(len, 0.0, 0.22));
@@ -72,116 +88,50 @@ function duvetPoint(u, v) {
   const crease = 0.012 * puff((xBase - 1.72 + 0.12 * zRaw + 0.055 * sin(4.8 * zRaw)) / 0.052)
     - 0.007 * puff((xBase - 1.79 + 0.12 * zRaw + 0.055 * sin(4.8 * zRaw)) / 0.028);
 
-  // Gentle weight compression under the charcoal throw blanket zone (X in [1.58, 2.48])
-  const underThrow = ease(xBase, 1.50, 1.66) * (1.0 - ease(xBase, 2.38, 2.52));
+  const underThrow = throwCoverage(u, xBase, 0.075);
 
   const xOut = xBase + nx * (reach - len);
   const zOut = BED_CZ + zRaw + nz * (reach - len);
-  const yRaw = MAT_TOP + 0.012 + topLoft * (0.044 + wave + crease) + cuffLoft
+  const yRaw = MAT_TOP + 0.012 - 0.039 * puff(v / 0.035) + topLoft * (0.044 + wave + crease) + cuffLoft
     - 0.012 * underThrow - drapeDrop
     + edge * (0.007 * sin(11.0 * zRaw + 10.0 * xBase));
 
-  // Clamp hem cleanly above platform plinth top (Y = 0.34) so zero plinth poke-through
-  const yOut = max(0.362, yRaw);
+  const ledge = 0.351 + 0.003 * sin(20 * xBase + 13 * zRaw);
+  const yOut = max(ledge, yRaw + (ledge - yRaw) * tuck);
   return new THREE.Vector3(xOut, yOut, zOut);
 }
 
-// Evaluate underlying duvet surface height at any (x, z) so the throw NEVER pokes through!
-function duvetEnvelopeAt(x, z) {
-  const zOff = z - BED_CZ;
-  const dz = max(abs(zOff) - 0.865, 0.0);
-  const dx = max(x - 2.425, 0.0);
-  const len = Math.hypot(dx, dz);
-  const R = 0.125;
-  const bend = min(PI * 0.5, len / R);
-  const fall = max(0.0, len - R * PI * 0.5);
-  const drapeDrop = R * (1.0 - cos(bend)) + fall * 0.66;
-  const underThrow = ease(x, 1.50, 1.66) * (1.0 - ease(x, 2.38, 2.52));
-  const wave = 0.009 * sin(7.5 * zOff + 5.2 * x)
-    + 0.006 * cos(14.5 * x - 6.0 * zOff)
-    + 0.0035 * sin(25.0 * zOff + 12.0 * x)
-    + 0.016 * puff((zOff + 0.42 - 0.22 * (x - 1.5)) / 0.11) * puff((x - 1.48) / 0.34)
-    - 0.010 * puff((zOff + 0.32 - 0.22 * (x - 1.5)) / 0.08) * puff((x - 1.52) / 0.26)
-    + 0.013 * puff((x - 1.38 - 0.14 * zOff) / 0.065) * puff((zOff - 0.34) / 0.42);
-  const crease = 0.012 * puff((x - 1.72 + 0.12 * zOff + 0.055 * sin(4.8 * zOff)) / 0.052)
-    - 0.007 * puff((x - 1.79 + 0.12 * zOff + 0.055 * sin(4.8 * zOff)) / 0.028);
-  const topLoft = 1.0 - 0.35 * ease(len, 0.0, 0.22);
-  return max(0.362, MAT_TOP + 0.012 + topLoft * (0.044 + wave + crease) - 0.012 * underThrow - drapeDrop);
-}
-
-// ---------------------------------------------------------------------------
-// 2. HIGH-RES CASUALLY RUMPLED CHARCOAL-TAUPE THROW BLANKET (112 x 56 grid)
-//    Covers X in [1.56, 2.50], Z in [5.28, 7.42]
-//    Seated strictly above duvet with ZERO poke-through, deep diagonal/transverse
-//    gathered ripples, fold-trough vertex-color shading (18-24% valley darkening),
-//    and rolled woven perimeter binding.
-// ---------------------------------------------------------------------------
+// 2. The throw follows the same unrolled cloth coordinates as the duvet.
+// Offset along the mattress shoulder rather than vertically, so the gathers
+// continue around the bend and down the side even in low-angle views.
 function throwSample(u, v) {
-  // u in [0, 1] spans bed width Z (draping gracefully down South & North mattress sides to Y ~ 0.37)
-  // v in [0, 1] spans throw length X (~1.56 .. 2.50) with organically rumpled wavy borders
-  const zRaw = (u - 0.5) * 2.58; // -1.29 .. +1.29
+  const front = throwStart(u);
+  const x = front + v * (throwEnd(u) - front);
+  const surface = duvetPoint(u, 0.16 + (x - 1.24) * 0.84 / 1.48);
+  const z = (u - 0.5) * 2.34;
+  const bend = min(PI / 2, max(0, abs(z) - 0.865) / 0.125);
+  const edge = sin(bend);
 
-  // Casually tossed wavy front & back edges (matches relaxed throw in reference photo)
-  const frontEdge = 1.57 + 0.058 * sin(u * 6.4 + 0.35) + 0.028 * cos(u * 13.5 - 0.7) + 0.016 * sin(u * 23.0);
-  const backEdge = 2.44 + 0.046 * sin(u * 5.2 - 0.9) + 0.024 * cos(u * 11.8 + 0.4) - 0.015 * sin(u * 19.0);
-  const xBase = frontEdge + v * (backEdge - frontEdge);
-
-  // Side & subtle foot drape wrapping cleanly OUTSIDE the duvet shoulder (clearance +0.026 m outward)
-  const dz = max(abs(zRaw) - 0.875, 0.0);
-  const dx = max(xBase - 2.44, 0.0);
-  const len = Math.hypot(dx, dz);
-  const nz = len ? Math.sign(zRaw) * (dz / len) : 0.0;
-  const nx = len ? dx / len : 0.0;
-
-  const R = 0.160; // wider shoulder radius than duvet (0.125) so throw rides cleanly OUTSIDE duvet side drape
-  const bend = min(PI * 0.5, len / R);
-  const fall = max(0.0, len - R * PI * 0.5);
-  const edge = ease(len, 0.0, 0.28);
-
-  // Rich multi-frequency rumpled cloth gather ridges (5 angled pinched ridges + transverse ripples)
-  const s1 = v - 0.18 + 0.14 * sin(u * 4.8 + 0.3) - 0.08 * (u - 0.5);
-  const s2 = v - 0.39 - 0.11 * cos(u * 5.5 - 0.4) + 0.12 * (u - 0.5);
-  const s3 = v - 0.58 + 0.13 * sin(u * 6.2 + 1.2) - 0.06 * (u - 0.5);
-  const s4 = v - 0.77 - 0.09 * sin(u * 7.0 - 0.6) + 0.10 * (u - 0.5);
-  const s5 = v - 0.91 + 0.06 * cos(u * 9.0 + 0.9);
-
-  // Sharply pinched diagonal folds (positive crests rising cleanly above duvet!)
-  const ridges = 0.042 * puff(s1 / 0.055) * (0.55 + 0.45 * sin(u * 5.0 + 0.8))
-    + 0.048 * puff(s2 / 0.050) * (0.60 + 0.40 * cos(u * 6.3 - 0.5))
-    + 0.045 * puff(s3 / 0.048) * (0.50 + 0.50 * sin(u * 7.8 + 1.4))
-    + 0.036 * puff(s4 / 0.052) * (0.55 + 0.45 * cos(u * 4.7 + 0.2))
-    + 0.024 * puff(s5 / 0.045);
-
-  // Medium diagonal cloth gather waves & fine fabric crinkles
-  const medRipple = 0.014 * (0.5 + 0.5 * sin(u * 21.0 + v * 11.5 + 1.4 * sin(v * 9.0)))
-    + 0.009 * (0.5 + 0.5 * cos(u * 34.0 - v * 16.0));
-  const fineCrinkle = 0.0038 * (0.5 + 0.5 * sin(u * 58.0 + v * 28.0));
-
-  const topMask = 1.0 - 0.68 * edge;
-  const foldHeight = (ridges + medRipple + fineCrinkle) * topMask;
-
-  // Lateral cloth gather bunching (strictly positive outward pleats on side drape => ZERO duvet poke-through!)
-  const sidePleat = edge * (0.011 * (0.5 + 0.5 * sin(16.0 * xBase + 5.0 * zRaw))
-    + 0.006 * (0.5 + 0.5 * cos(33.0 * xBase - 4.0 * zRaw)));
-  const xGather = 0.018 * sin(v * 18.0 + u * 9.0) * topMask;
-
-  const reach = R * sin(bend) + 0.15 * fall + sidePleat + edge * 0.032;
-  const xOut = xBase + xGather + nx * (reach - len);
-  const zOut = BED_CZ + zRaw + nz * (reach - len);
-
-  // Compute exact underlying duvet height on the mattress top; on the vertical draped sides,
-  // clearance is strictly outward along +/-Z (reach > duvet reach by >= 2.8 cm!), so it drops
-  // smoothly down to Y ~ 0.372 with ZERO poke-through anywhere on top OR sides!
-  const duvY = duvetEnvelopeAt(xOut, zOut);
-  const drapeDrop = R * (1.0 - cos(bend)) + fall * 0.68;
-  const naturalY = MAT_TOP + 0.068 + foldHeight - drapeDrop
-    + edge * (0.008 * sin(19.0 * xBase + 6.0 * zRaw));
-  const topGuard = (1.0 - ease(len, 0.16, 0.28)) * (duvY + 0.020 + foldHeight * 0.72);
-  const yOut = max(0.368, max(naturalY, topGuard));
-
-  // Normalize fold elevation [0..1] for crisp photographic valley/trough vertex shading
-  const foldNorm = min(1.0, foldHeight / 0.062);
-  return { pos: new THREE.Vector3(xOut, yOut, zOut), foldNorm, edge };
+  // Intersecting diagonal gathers taper individually. The last few inches
+  // beside the ivory foot are pulled straighter by the bound edge.
+  const pleat = (distance, width) =>
+    puff(distance / (width * 1.27)) + 0.16 * puff((distance + width * 2.1) / (width * 0.95));
+  const ridges =
+    0.054 * pleat(v - 0.13 + 0.095 * sin(11 * u), 0.055) * puff((u - 0.79) / 0.32)
+    + 0.065 * pleat(v - 0.36 + 0.19 * sin(6.5 * u + 0.2), 0.053) * puff((u - 0.65) / 0.36)
+    + 0.048 * pleat(v - 0.49 - 0.14 * sin(9 * u + 0.4), 0.041) * puff((u - 0.34) / 0.29)
+    + 0.058 * pleat(v - 0.58 - 0.15 * sin(7.5 * u - 0.7), 0.058) * puff((u - 0.84) / 0.22)
+    + 0.035 * pleat(v - 0.79 + 0.06 * sin(13 * u), 0.045) * puff((u - 0.59) / 0.32);
+  const ripple = 0.008 * (1 + sin(u * 25 + v * 13 + 1.4 * sin(v * 9)))
+    + 0.004 * (1 + cos(u * 43 - v * 23))
+    + 0.002 * (1 + sin(u * 64 + v * 38))
+    + 0.024 * pleat(u - 0.69 + 0.28 * v + 0.06 * sin(v * 12), 0.019) * puff((v - 0.49) / 0.29)
+    + 0.018 * pleat(u - 0.51 - 0.35 * v + 0.018 * cos(v * 24), 0.013) * puff((v - 0.59) / 0.23);
+  const fold = 0.063 * Math.tanh((ridges + ripple) / 0.072) * (1 - 0.7 * ease(v, 0.72, 1)) * (1 - 0.47 * edge);
+  const lift = 0.010 + fold;
+  surface.y += lift * cos(bend) + 0.005 * edge;
+  surface.z += Math.sign(z) * lift * edge;
+  return { pos: surface, foldNorm: min(1, fold / 0.065), edge };
 }
 
 // ---------------------------------------------------------------------------
@@ -189,23 +139,32 @@ function throwSample(u, v) {
 // ---------------------------------------------------------------------------
 function pillowContactShade(p) {
   const row = (xFront, halfW) =>
-    puff((p.x - xFront) / 0.085) * puff(max(0.0, abs(p.z - BED_CZ) - halfW) / 0.08);
-  return 0.42 * max(row(1.00, 0.58), row(1.06, 0.46));
+    puff((p.x - xFront) / 0.085) * puff(max(0.0, abs(p.z - PILLOW_CZ) - halfW) / 0.08);
+  return 0.42 * max(row(1.00, 0.60), row(1.06, 0.46));
 }
 
 // ---------------------------------------------------------------------------
 // 4. CLOTH SHEET + SEWN TUBE-GEOMETRY HEM BINDING BUILDER
 // ---------------------------------------------------------------------------
+function reverseWinding(geo) {
+  const idx = geo.index.array;
+  for (let i = 0; i < idx.length; i += 3) {
+    [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+  }
+}
+
 function buildDuvet(group, baseMat) {
   const cloth = baseMat.clone();
   cloth.side = THREE.DoubleSide;
   cloth.vertexColors = true;
   if ('sheen' in cloth) cloth.sheen = 0.16;
-  cloth.envMapIntensity = 0.72;
+  cloth.envMapIntensity = baseMat.envMapIntensity;
 
   const wSegs = 144;
   const hSegs = 110;
   const geo = new THREE.PlaneGeometry(1, 1, wSegs, hSegs);
+  // Grid rows run toward +X and columns toward +Z. Face the weave upward.
+  reverseWinding(geo);
   const { position, uv } = geo.attributes;
   const shading = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
 
@@ -220,12 +179,12 @@ function buildDuvet(group, baseMat) {
     // Multi-source soft vertex-color contact AO:
     // - front pillow shadow along cuff
     // - cuff fold tuck shadow groove (v ~ 0.16)
-    // - under-throw blanket contact shadow (X in [1.54, 2.50])
+    // - under-throw blanket contact shadow
     // - lower mattress-to-plinth tuck shadow (Y < 0.46)
     const cuffShadow = 0.24 * puff((v - 0.162) / 0.032) * (1.0 - ease(abs(p.z - BED_CZ), 0.85, 1.02));
-    const throwOverlap = 0.24 * ease(p.x, 1.50, 1.64) * (1.0 - ease(p.x, 2.42, 2.54));
+    const throwOverlap = 0.49 * throwCoverage(u, p.x, 0.046) + 0.12 * throwCoverage(u, p.x, 0.13);
     const hemTuck = 0.18 * ease(0.47 - p.y, 0.0, 0.12);
-    const shade = max(0.56, 0.94 - pillowContactShade(p) - cuffShadow - throwOverlap - hemTuck);
+    const shade = max(0.34, 0.94 - pillowContactShade(p) - cuffShadow - throwOverlap - hemTuck);
     shading.setXYZ(i, shade, shade, shade);
   }
   geo.setAttribute('color', shading);
@@ -262,12 +221,18 @@ function buildThrowBlanket(group, baseMat) {
   const cloth = baseMat.clone();
   cloth.side = THREE.DoubleSide;
   cloth.vertexColors = true;
-  if ('sheen' in cloth) cloth.sheen = 0.14;
-  cloth.envMapIntensity = 0.68;
+  cloth.color.set(0x727171);
+  if ('sheen' in cloth) {
+    cloth.sheen = 0.36;
+    cloth.sheenColor.set(0xcac8c3);
+    cloth.sheenRoughness = 0.76;
+  }
 
-  const wSegs = 112;
-  const hSegs = 56;
+  const wSegs = 144;
+  const hSegs = 72;
   const geo = new THREE.PlaneGeometry(1, 1, wSegs, hSegs);
+  // Grid rows run toward +X and columns toward +Z. Face the weave upward.
+  reverseWinding(geo);
   const { position, uv } = geo.attributes;
   const shading = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
 
@@ -278,12 +243,12 @@ function buildThrowBlanket(group, baseMat) {
     position.setXYZ(i, pos.x, pos.y, pos.z);
     uv.setXY(i, u * 2.5, v * 1.15);
 
-    // Photographic fold-trough vertex shading: darken deep cloth valleys by ~20%
-    // and gently brighten exposed ridge crests so every rumpled fold reads clearly!
-    const valleyDarken = (1.0 - foldNorm) * 0.21 * (1.0 - 0.45 * edge);
-    const crestLift = foldNorm * 0.05;
+    // Shadow the hollows between the wool ridges and the stitched return.
+    const valleyDarken = (1.0 - foldNorm) * 0.41 * (1.0 - 0.30 * edge);
+    const crestLift = foldNorm * 0.31;
+    const seam = 0.18 * puff((min(v, 1 - v) - 0.028) / 0.010);
     const edgeDropShade = 0.14 * ease(0.46 - pos.y, 0.0, 0.11);
-    const shade = max(0.62, min(1.06, 0.99 - valleyDarken + crestLift - edgeDropShade));
+    const shade = max(0.35, 0.99 - valleyDarken + crestLift - edgeDropShade - seam);
     shading.setXYZ(i, shade, shade, shade);
   }
   geo.setAttribute('color', shading);
@@ -302,7 +267,7 @@ function buildThrowBlanket(group, baseMat) {
   for (let i = wSegs; i > 0; i -= 2) edgePts.push(throwSample(i / wSegs, 1).pos);
   for (let i = hSegs; i > 0; i -= 2) edgePts.push(throwSample(0, i / hSegs).pos);
   const binding = new THREE.CatmullRomCurve3(edgePts, true);
-  const trimGeo = new THREE.TubeGeometry(binding, edgePts.length * 2, 0.0068, 6, true);
+  const trimGeo = new THREE.TubeGeometry(binding, edgePts.length * 2, 0.0035, 6, true);
   trimGeo.setAttribute(
     'color',
     new THREE.BufferAttribute(new Float32Array(trimGeo.attributes.position.count * 3).fill(0.86), 3)
@@ -330,12 +295,31 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
   const phase = x * 17.3 + z * 11.7;
   group.rotation.set(-lean, PI * 0.5 + yaw + 0.04 * sin(phase), tilt);
 
+  // Press both sides of each cushion against the same inclined contact
+  // plane as its neighbour. Ease into compression over the last 25 mm
+  // to keep the fabric round at the boundary of each contact patch.
+  const toLocal = group.quaternion.clone().invert();
+  const pt = new THREE.Vector3();
+  const compress = d => d < -0.025 ? 0 : d > 0.025 ? d : (d + 0.025) ** 2 / 0.1;
+  function settle(px, py, pz) {
+    pt.set(px, py, pz).applyQuaternion(group.quaternion).add(group.position);
+    // Settle the lower third into a flat, load-bearing base while retaining
+    // the uneven profile of the upper corners.
+    pt.y -= 0.035 * (1 - ease(pt.y, 0.565, 0.775));
+    pt.y += compress(MAT_TOP - 0.012 - pt.y);
+    const tiltOffset = 0.59 * (pt.y - 0.75);
+    const depth = pt.x + tiltOffset;
+    pt.x += compress(opts.back - depth) - compress(depth - opts.front);
+    pt.x -= compress(pt.x - 1.048);
+    return pt.sub(group.position).applyQuaternion(toLocal);
+  }
+
   let fabric = fabricCache.get(baseMat);
   if (!fabric) {
     fabric = baseMat.clone();
     fabric.vertexColors = true;
     if ('sheen' in fabric) fabric.sheen = 0.15;
-    fabric.envMapIntensity = 0.72;
+    fabric.normalScale.multiplyScalar(1.4);
     fabricCache.set(baseMat, fabric);
   }
 
@@ -345,12 +329,12 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
     for (let i = 0; i < p.count; i++) {
       const ly = p.getY(i);
       const lz = p.getZ(i);
-      const worldH = ly * cos(lean) + y;
+      const worldH = (p.getX(i) * sin(tilt) + ly * cos(tilt)) * cos(lean) + lz * sin(lean) + y;
       // Soft contact shadow where lower edge nests in mattress/duvet & behind the next pillow row
       const overlap = ease(worldH, shadeTopY - 0.075, shadeTopY + 0.065);
       const baseContact = ease(worldH, MAT_TOP + 0.01, MAT_TOP + 0.14);
       const backShade = 0.88 + 0.12 * ease(lz, -d * 0.45, d * 0.35);
-      const light = (isWelt ? 0.64 : 0.93) * (0.72 + 0.28 * overlap) * (0.74 + 0.26 * baseContact) * backShade;
+      const light = (isWelt ? 0.64 : 0.93) * (0.55 + 0.45 * overlap) * (0.48 + 0.52 * baseContact) * backShade;
       shades.setXYZ(i, light, light, light);
     }
     geo.setAttribute('color', shades);
@@ -377,13 +361,13 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
       const b = 1.0 - v * v;
 
       // Soft organic corner rounding + gentle center top slouch dip
-      const radius = h * (0.118 + 0.022 * sin(phase + u + v));
+      const radius = h * (0.065 + 0.06 * max(0, -v) + 0.015 * sin(phase + u + v));
       const cx = max(0.0, 1.0 - ((1.0 - abs(u)) * w) / (2.0 * radius));
       const cy = max(0.0, 1.0 - ((1.0 - abs(v)) * h) / (2.0 * radius));
       const corner = radius * (1.0 - Math.SQRT1_2) * cx * cx * cy * cy;
 
-      const dip = (0.098 + 0.030 * sin(phase)) * puff((u - 0.20 * cos(phase)) / 0.28);
-      const px = u * w * 0.5 * (1.0 - 0.030 * b + 0.012 * sin(7.0 * v + phase) * b) - Math.sign(u) * corner;
+      const dip = (0.125 + 0.030 * sin(phase)) * puff((u - 0.20 * cos(phase)) / 0.28);
+      const px = u * w * 0.5 * (1.0 - 0.062 * b + 0.012 * sin(7.0 * v + phase) * b) - Math.sign(u) * corner;
       const py = v * h * 0.5 * (1.0 + 0.020 * a - dip * max(0.0, v))
         - Math.sign(v) * corner
         + 0.015 * h * sin(6.0 * u + phase)
@@ -392,7 +376,7 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
       // Broad down loft, diagonal tension creases & subtle pinched seam inset groove
       const edgeDist = min((1.0 - abs(u)) * w, (1.0 - abs(v)) * h) * 0.5;
       const seamInset = puff((edgeDist - 0.014) / 0.006);
-      const fill = pow(max(0.0, a * b), 0.39) * (1.0 + 0.075 * (1.0 - a * b)) * (1.0 - 0.14 * seamInset);
+      const fill = pow(max(0.0, a * b), 0.52) * (1.0 + 0.075 * (1.0 - a * b)) * (1.0 - 0.14 * seamInset);
 
       const fold = (t) => 0.36 * puff((t - 0.10) / 0.09) - puff(t / 0.058);
       const tension = fold(v - 0.31 + 0.14 * sin(phase + u) - 0.45 * a)
@@ -401,7 +385,7 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
         + 0.76 * fold(u + 0.62 + 0.08 * cos(phase) - 0.27 * b);
 
       const loft = 0.52 + 0.032 * sin(4.0 * u + phase + v) + 0.014 * cos(7.0 * v - 3.0 * u + phase)
-        + 0.105 * tension * exp(-a * 1.85) + 0.091 * crease * exp(-b * 1.9)
+        + 0.17 * tension * exp(-a * 1.85) + 0.16 * crease * exp(-b * 1.9)
         - 0.055 * puff((u - 0.22 * cos(phase) + 0.09 * b) / 0.085) * max(0.0, v)
         + 0.045 * sin(16.0 * u + phase + v * 3.0) * max(0.0, -v);
 
@@ -414,14 +398,12 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
         2.0 * px + 0.5 + phase * 0.36 + u * d * 0.38 * (1.0 - sqrt(max(0.0, a))),
         2.0 * py + 0.5 + v * d * 0.38 * (1.0 - sqrt(max(0.0, b)))
       );
-      p.setXYZ(i, px, py, seamWave + side * depth);
+      const settled = settle(px, py, seamWave + side * depth);
+      p.setXYZ(i, settled.x, settled.y, settled.z);
     }
 
     if (side < 0) {
-      const idx = geo.index.array;
-      for (let i = 0; i < idx.length; i += 3) {
-        [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
-      }
+      reverseWinding(geo);
     } else {
       for (let i = 0; i < segW; i++) edgePts.push(new THREE.Vector3().fromBufferAttribute(p, i));
       for (let i = 0; i < segH; i++) edgePts.push(new THREE.Vector3().fromBufferAttribute(p, (segW + 1) * i + segW));
@@ -434,7 +416,7 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
   }
 
   // Sewn perimeter piping cord around pillow seam
-  const weltGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, true), 210, 0.0038, 7, true);
+  const weltGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, true), 210, 0.0027, 7, true);
   group.add(applyContactAO(weltGeo, true));
   parent.add(group);
 }
@@ -457,58 +439,27 @@ export function addKidsBedding(parent, mats) {
 
   const fabricCache = new WeakMap();
 
-  // 2 Back Euro Pillows (pillowTaupeMat): X = 0.54, Z = 5.88 & 6.82, W = 0.78, H = 0.48, D = 0.17
-  for (const [idx, pz] of [5.88, 6.82].entries()) {
-    const sgn = idx === 0 ? -1 : 1;
-    addPinchedPillow(bedding, fabricCache, backMat, {
-      name: `KidsBed_PillowBack_${idx}`,
-      x: 0.54,
-      y: 0.810,
-      z: pz,
-      w: 0.78,
-      h: 0.48,
-      d: 0.17,
-      lean: 0.27,
-      yaw: sgn * 0.035,
-      tilt: sgn * 0.022,
-      shadeTopY: 0.93,
-    });
-  }
-
-  // 2 Mid Pillows (pillowMidMat): X = 0.74, Z = 5.92 & 6.78, W = 0.66, H = 0.42, D = 0.16
-  for (const [idx, pz] of [5.92, 6.78].entries()) {
-    const sgn = idx === 0 ? -1 : 1;
-    addPinchedPillow(bedding, fabricCache, midMat, {
-      name: `KidsBed_PillowMid_${idx}`,
-      x: 0.74,
-      y: 0.780,
-      z: pz,
-      w: 0.66,
-      h: 0.42,
-      d: 0.16,
-      lean: 0.34,
-      yaw: -sgn * 0.048,
-      tilt: sgn * 0.032,
-      shadeTopY: 0.86,
-    });
-  }
-
-  // 2 Front Accent Cushions (pillowCreamMat): X = 0.93, Z = 5.98 & 6.72, W = 0.50, H = 0.36, D = 0.15
-  for (const [idx, pz] of [5.98, 6.72].entries()) {
-    const sgn = idx === 0 ? -1 : 1;
-    addPinchedPillow(bedding, fabricCache, frontMat, {
-      name: `KidsBed_PillowFront_${idx}`,
-      x: 0.93,
-      y: 0.750,
-      z: pz,
-      w: 0.50,
-      h: 0.36,
-      d: 0.15,
-      lean: 0.42,
-      yaw: sgn * 0.105,
-      tilt: -sgn * 0.042,
-      shadeTopY: 0.75,
-    });
+  // Low, overlapping rows with progressively more recline toward the cuff.
+  // Vary the two halves slightly as each cushion bears a different load.
+  const rows = [
+    { label: 'Back', back: 0.38, front: 0.615, mat: backMat, x: 0.534, y: 0.723, w: 0.82, h: 0.480, d: 0.182,
+      offset: 0.437, lean: 0.50, yaw: 0.048, tilt: 0.042, shadeTopY: 0.91 },
+    { label: 'Mid', back: 0.616, front: 0.79, mat: midMat, x: 0.726, y: 0.704, w: 0.75, h: 0.456, d: 0.172,
+      offset: 0.398, lean: 0.58, yaw: -0.044, tilt: -0.052, shadeTopY: 0.84 },
+    { label: 'Front', back: 0.791, front: 1.1, mat: frontMat, x: 0.91, y: 0.687, w: 0.574, h: 0.386, d: 0.158,
+      offset: 0.317, lean: 0.62, yaw: 0.088, tilt: 0.063, shadeTopY: 0.71 },
+  ];
+  for (const row of rows) {
+    for (const [idx, sign] of [-1, 1].entries()) {
+      addPinchedPillow(bedding, fabricCache, row.mat, {
+        ...row, name: `KidsBed_Pillow${row.label}_${idx}`,
+        x: row.x + sign * 0.009,
+        z: PILLOW_CZ + sign * row.offset,
+        lean: row.lean + sign * 0.035,
+        yaw: row.yaw * sign,
+        tilt: row.tilt * sign,
+      });
+    }
   }
 
   parent.add(bedding);

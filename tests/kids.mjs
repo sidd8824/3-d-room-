@@ -41,3 +41,39 @@ w.close();
 for (let i = 0; i < 40; i++) w.update(0.05);
 assert.ok(Math.abs(w.cases[0].doors[0].rotation.y) < 0.05, 'Door should close cleanly');
 console.log('Kids Suite navigation bounds, archway transit, and 3-bay interactive wardrobes passed');
+
+// Imported geometry and procedural cloth must stay aligned in both builds.
+const { readFile } = await import('node:fs/promises');
+const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+const { refineRelief } = await import('../src/kids/relief.js');
+const { refineCeiling } = await import('../src/kids/ceilingDetail.js');
+const { dressFurniture } = await import('../src/kids/styling.js');
+const { addKidsBedding } = await import('../src/kids/bedding.js');
+async function loadRoomPart(name) {
+  const bytes = await readFile(new URL('../src/kids/assets/kids-' + name + '.glb', import.meta.url));
+  return (await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
+}
+const wall = await loadRoomPart('feature-wall');
+const ceiling = await loadRoomPart('ceiling');
+const furniture = await loadRoomPart('furniture');
+refineRelief(wall, mats);
+refineCeiling(ceiling, mats);
+const bedding = addKidsBedding(parent, mats);
+dressFurniture(furniture, bedding);
+for (const part of [wall, ceiling, furniture, bedding]) {
+  part.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    for (const attr of Object.values(mesh.geometry.attributes)) {
+      assert(attr.array.every(Number.isFinite), mesh.name + ' contains invalid geometry');
+    }
+  });
+}
+const box = mesh => new THREE.Box3().setFromObject(mesh);
+const bed = box(furniture.getObjectByName('Bed_Plinth'));
+const linens = box(bedding);
+assert(linens.min.z > bed.min.z && linens.max.z < bed.max.z, 'Cloth overhang exceeds the bed frame');
+const innerRing = box(ceiling.getObjectByName('KidsCeil_InnerMetalRim'));
+const outerRing = box(ceiling.getObjectByName('KidsCeil_OuterMetalRim'));
+assert(innerRing.min.x > outerRing.min.x && innerRing.max.x < outerRing.max.x);
+assert(innerRing.min.z > outerRing.min.z && innerRing.max.z < outerRing.max.z);
+console.log('Kids room relief, nested ceiling rings and bedding geometry passed');

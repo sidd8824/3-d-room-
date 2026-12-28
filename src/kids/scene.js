@@ -1,9 +1,12 @@
+import { refineRelief } from './relief.js';
+import { refineCeiling } from './ceilingDetail.js';
+import { dressFurniture, grazeWood, shadeFurnishings } from './styling.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { SUITE_W, SUITE_D, CEIL_H, RUG, WINDOWS, SOUTH_WALL, ALCOVE, KIDS_VIEWS } from './layout.js';
+import { ARCH_X0, ARCH_X1, SUITE_W, SUITE_D, CEIL_H, RUG, WINDOWS, SOUTH_WALL, ALCOVE, KIDS_VIEWS } from './layout.js';
 import { constrain, clearWalk } from './navigation.js';
 import { buildKidsWardrobes } from './wardrobes.js';
 import { addKidsBedding } from './bedding.js';
@@ -157,11 +160,11 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
   const hemi = new THREE.HemisphereLight(0xfff5e6, 0x5c4632, 0.36);
   const ambient = new THREE.AmbientLight(0xffeed6, 0.06);
   const sun = new THREE.DirectionalLight(0xffecc9, 2.35);
-  sun.position.set(11.8, 5.8, 5.4);
+  sun.position.set(11.8, 4.78, 3.55);
   sun.target.position.set(1.5, 0.8, 6.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 4.5;
+  sun.shadow.radius = 5.0;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 24;
   sun.shadow.camera.left = -7.5;
@@ -172,8 +175,11 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
   sun.shadow.normalBias = 0.018;
   scene.add(hemi, ambient, sun, sun.target);
 
+  // A recessed window header and mullions cut the sun into bands across the floor.
+  const header = addBox(suite, 0.42, 0.28, 4.95, mats.darkBronzeMat, SUITE_W + 0.22, 3.14, 6.35);
+  header.receiveShadow = false;
   // Physical East Window Daylight Area Lights (Main bedroom + Alcove)
-  const mainWinArea = new THREE.RectAreaLight(0xfff6e6, 1.85, 4.7, 2.9);
+  const mainWinArea = new THREE.RectAreaLight(0xf3f7ff, 1.85, 4.7, 2.9);
   mainWinArea.position.set(SUITE_W - 0.14, 1.62, 6.35);
   mainWinArea.lookAt(1.4, 1.30, 6.35);
   suite.add(mainWinArea);
@@ -184,12 +190,12 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
   suite.add(alcoveWinArea);
 
   // Switchable architectural circuit lights
-  addPt('ceiling', 0xffe2b8, 1.25, 10.5, 1.85, 2.75, 2.82, 6.15, ceilingGroup);
-  addPt('relief', 0xffc268, 0.95, 5.8, 2.0, 0.65, 2.05, 6.45);
-  addPt('lamps', 0xffc97a, 1.15, 3.6, 2.0, 0.34, 0.88, 7.90);
-  addPt('lamps', 0xffc97a, 1.15, 3.6, 2.0, 0.34, 0.88, 4.80);
-  addPt('alcove', 0xffd292, 1.35, 8.2, 1.85, 2.75, 2.60, 1.65);
-  addPt('alcove', 0xffc470, 0.95, 4.4, 1.95, 3.55, 1.75, 0.45);
+  addPt('ceiling', 0xffe2b8, 0.34, 10.5, 1.85, 2.75, 2.15, 6.15, ceilingGroup);
+  addPt('relief', 0xffc268, 0.15, 5.8, 2.0, 0.65, 2.05, 6.45);
+  addPt('lamps', 0xffb85a, 0.18, 3.6, 2.0, 0.34, 0.84, 7.63);
+  addPt('lamps', 0xffb85a, 0.18, 3.6, 2.0, 0.34, 0.88, 4.80);
+  addPt('alcove', 0xffd292, 0.25, 8.2, 1.85, 2.75, 2.60, 1.65);
+  addPt('alcove', 0xffc470, 0.32, 4.4, 1.95, 3.55, 1.75, 0.45);
 
   // Structural architectural plinth & walkable pale honey-blond oak floor with Cycles GI + Contact AO
   addBox(suite, SUITE_W + 0.6, 0.22, SUITE_D + 0.6, new THREE.MeshStandardMaterial({ color: 0xddd1c1, roughness: 0.92 }), SUITE_W * 0.5, -0.13, SUITE_D * 0.5, false);
@@ -240,7 +246,7 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
     addBox(suite, 0.075, 0.055, win.z1 - win.z0, mats.darkBronzeMat, SUITE_W - 0.02, win.y0, (win.z0 + win.z1) * 0.5, false);
     addBox(suite, 0.075, 0.075, win.z1 - win.z0, mats.darkBronzeMat, SUITE_W - 0.02, win.y1, (win.z0 + win.z1) * 0.5, false);
     for (const mz of [win.z0, (win.z0 + win.z1) * 0.5, win.z1]) {
-      addBox(suite, 0.07, win.y1 - win.y0, 0.05, mats.darkBronzeMat, SUITE_W - 0.02, (win.y0 + win.y1) * 0.5, mz, false);
+      addBox(suite, 0.07, win.y1 - win.y0, 0.05, mats.darkBronzeMat, SUITE_W - 0.02, (win.y0 + win.y1) * 0.5, mz, true);
     }
   }
 
@@ -260,7 +266,7 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
 
   const mirrorHalo = new THREE.Mesh(
     new THREE.RingGeometry(ALCOVE.mirror.radius - 0.008, ALCOVE.mirror.radius + 0.022, 72),
-    mats.warmLedMat
+    mats.warmLedMat.clone()
   );
   mirrorHalo.position.set(ALCOVE.mirror.x, ALCOVE.mirror.y, 0.038);
   suite.add(mirrorHalo);
@@ -268,14 +274,18 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
   const alcoveMirror = new Reflector(new THREE.CircleGeometry(ALCOVE.mirror.radius - 0.012, 72), {
     textureWidth: 512,
     textureHeight: 512,
-    color: 0x3b352e,
+    color: 0x161310,
   });
   alcoveMirror.position.set(ALCOVE.mirror.x, ALCOVE.mirror.y, 0.055);
+  alcoveMirror.material.fragmentShader = alcoveMirror.material.fragmentShader.replace(
+    'blendOverlay( base.rgb, color )', 'vec3(.018,.012,.009) + min(base.rgb, vec3(1.5)) * .042'
+  );
   suite.add(alcoveMirror);
   reflectionTargets.push(alcoveMirror);
 
   // Install Blender Feature Wall & Rounded Archway GLB (96,492 tris)
   const wallRoot = wallAsset.clone(true);
+  const archLed = mats.warmLedMat.clone();
   const wallMatMap = {
     KidsWall_MarbleSlabs: mats.marbleWallMat,
     KidsWall_ContourLobes: mats.contourWallMat,
@@ -283,15 +293,32 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
     KidsWall_LEDStrips: mats.warmLedMat,
     KidsArch_TimberWall: mats.walnutMat,
     KidsArch_BronzeTrim: mats.darkBronzeMat,
-    KidsArch_LED: mats.warmLedMat,
+    KidsArch_LED: archLed,
     KidsArch_GlassFrame: mats.smokedGlassMat,
   };
   wallRoot.traverse((o) => {
     if (!o.isMesh) return;
     if (wallMatMap[o.name]) o.material = wallMatMap[o.name];
+    if (o.name.startsWith('KidsArch_')) {
+      // Remap the original 1.40 m pier and arch while retaining the far jamb.
+      const originalPier = 1.40;
+      const geo = o.geometry = o.geometry.clone();
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        p.setX(i, x < originalPier ? x * ARCH_X0 / originalPier : x - (originalPier - ARCH_X0) * Math.max(0, (ARCH_X1 - x) / (ARCH_X1 - originalPier)));
+      }
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    }
+    if (o.name === 'KidsArch_TimberWall') grazeWood(o, archLed);
     o.receiveShadow = true;
     o.castShadow = o.name === 'KidsWall_ContourLobes' || o.name === 'KidsArch_TimberWall';
   });
+  refineRelief(wallRoot, mats);
+  // The backing sits proud of the kerfs to cap the divider at the soffit.
+  const cap = addBox(wallRoot, 5.54, 0.065, 0.016, mats.walnutMat, 2.80, 3.139, 3.64, false);
+  grazeWood(cap, archLed);
   suite.add(wallRoot);
 
   // Install Blender Twin-Ring Ceiling & Multi-Tier Alcove S-Ribbons GLB (34,410 tris)
@@ -314,6 +341,7 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
     o.castShadow = o.name === 'KidsCeil_RoofBlocker';
     o.receiveShadow = o.name !== 'KidsCeil_LED' && o.name !== 'KidsAlcove_RibbonLED' && o.name !== 'KidsCeil_RoofBlocker';
   });
+  refineCeiling(ceilRoot, mats);
   ceilingGroup.add(ceilRoot);
 
   // Install Blender Hero Furniture, Tulip Lamps & Botanicals GLB (159,564 tris)
@@ -352,8 +380,10 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
   });
   suite.add(furnRoot);
 
-  // Install High-Resolution Cloth Bedding, Pinched Pillows & Rumpled Throw (143,800 tris)
-  addKidsBedding(suite, mats);
+  // Install High-Resolution Cloth Bedding, Pinched Pillows & Rumpled Throw
+  dressFurniture(furnRoot, addKidsBedding(suite, mats));
+
+  shadeFurnishings(mats, furnRoot);
 
   // Install Blender Tailored Velvet & Double-Layer Sheer Drapes + Pelmet (56,904 tris)
   const drapeRoot = drapeAsset.clone(true);
@@ -395,7 +425,7 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
 
   // Lighting mood presets
   const moods = {
-    day: { sunInt: 2.15, sunCol: 0xffecc9, winInt: 1.60, alcWin: 1.20, hemiInt: 0.34, ambInt: 0.05, bg: 0xebe4da, boost: 0.88, daylight: 1.0, bloom: 0.22 },
+    day: { sunInt: 3.05, sunCol: 0xfffbf4, winInt: 1.48, alcWin: 1.75, hemiInt: 0.095, ambInt: 0.02, bg: 0xebe4da, boost: 0.88, daylight: 1.0, bloom: 0.22 },
     golden: { sunInt: 1.35, sunCol: 0xffac52, winInt: 0.95, alcWin: 0.70, hemiInt: 0.26, ambInt: 0.04, bg: 0xd9c2a5, boost: 1.18, daylight: 0.65, bloom: 0.28 },
     evening: { sunInt: 0.12, sunCol: 0xff8c42, winInt: 0.14, alcWin: 0.10, hemiInt: 0.14, ambInt: 0.03, bg: 0x161412, boost: 1.22, daylight: 0.12, bloom: 0.34 },
     night: { sunInt: 0.02, sunCol: 0x445880, winInt: 0.04, alcWin: 0.03, hemiInt: 0.08, ambInt: 0.02, bg: 0x0b0908, boost: 1.35, daylight: 0.04, bloom: 0.38 },
@@ -425,6 +455,8 @@ export function buildKidsSuite(scene, mats, onMoodBloom) {
       },
       m.boost
     );
+    archLed.color.copy(mats.alcoveRibbonMat.emissive).multiplyScalar(circuits.alcove.on ? m.boost * 2.4 : 0);
+    mirrorHalo.material.color.copy(archLed.color);
     mats.setDaylight(m.daylight);
     onMoodBloom?.(m.bloom);
   }

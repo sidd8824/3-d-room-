@@ -27,8 +27,8 @@ async function loadVillaEnvironment(r) {
 const ArchPhotoGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignette: { value: 0.20 },
-    uContrast: { value: 1.02 },
+    uVignette: { value: 0.52 },
+    uContrast: { value: 1.016 },
     uWarmth: { value: 0.01 },
   },
   vertexShader: `
@@ -48,18 +48,21 @@ const ArchPhotoGradeShader = {
                     texture2D(tDiffuse, vUv - vec2(0.0, stepUV.y)).rgb;
       vec3 detail = tex.rgb - 0.25 * (across + along);
       float diff = length(detail) / (0.08 + length(tex.rgb));
-      vec3 c = tex.rgb + 0.24 * detail * (1.0 - smoothstep(0.05, 0.24, diff));
+      vec3 c = tex.rgb + 0.32 * detail * (1.0 - smoothstep(0.05, 0.24, diff));
 
       c.r *= (1.0 + uWarmth);
       c.b *= (1.0 - uWarmth * 0.72);
       c = max(vec3(0.0), (c - 0.18) * uContrast + 0.18);
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(luma), c, 0.92);
+      c = mix(vec3(luma), c, 0.91);
       vec2 d = (vUv - 0.5) * vec2(1.25, 1.0);
       c *= mix(1.0 - uVignette, 1.0, 1.0 - smoothstep(0.24, 0.88, dot(d, d)));
       gl_FragColor = vec4(c, tex.a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      // Static fine grain breaks up banding in the warm plaster gradients.
+      float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      gl_FragColor.rgb += (grain - .5) * .019;
     }
   `,
 };
@@ -82,7 +85,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.79;
+renderer.toneMappingExposure = 0.74;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -90,7 +93,7 @@ scene.background = new THREE.Color(0xebe4da);
 const environment = loadVillaEnvironment(renderer);
 const materials = createKidsMaterials(Math.min(16, renderer.capabilities.getMaxAnisotropy()));
 scene.environmentRotation.y = Math.PI * 0.25;
-scene.environmentIntensity = 0.52;
+scene.environmentIntensity = 0.18;
 
 function roomFov(aspect) {
   return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.72 / aspect)), 64, 106);
@@ -110,7 +113,7 @@ n8aoPass.configuration.gammaCorrection = false;
 n8aoPass.autoDetectTransparency = false;
 n8aoPass.configuration.aoRadius = 0.20;
 n8aoPass.configuration.distanceFalloff = 1.15;
-n8aoPass.configuration.intensity = 1.05;
+n8aoPass.configuration.intensity = 1.55;
 n8aoPass.configuration.color = new THREE.Color(0x2a1b0e);
 n8aoPass.configuration.aoSamples = 12;
 n8aoPass.configuration.denoiseSamples = 6;
@@ -132,7 +135,7 @@ if (!n8aoPass.beautyRenderTarget.samples) {
 const [env, mats] = await Promise.all([environment, materials]);
 scene.environment = env;
 const world = buildKidsSuite(scene, mats, (bloomStrength) => {
-  bloomPass.strength = bloomStrength * 0.28;
+  bloomPass.strength = bloomStrength * 0.42;
 });
 
 document.getElementById('startup')?.remove();
@@ -223,7 +226,8 @@ function syncStorageUI() {
 }
 
 document.getElementById('view-list-toggle').onclick = () => {
-  viewListEl.classList.toggle('collapsed');
+  const closed = viewListEl.classList.toggle('collapsed');
+  document.getElementById('view-list-toggle').setAttribute('aria-expanded', String(!closed));
   document.getElementById('view-list-toggle').classList.toggle('collapsed');
 };
 document.getElementById('toolbar-collapse').onclick = () => document.getElementById('toolbar').classList.toggle('collapsed');
@@ -261,6 +265,7 @@ document.querySelectorAll('[data-tone]').forEach((b) => b.onclick = () => {
   document.querySelectorAll('[data-tone]').forEach((x) => x.classList.remove('active'));
   b.classList.add('active');
   mats.setBacklightTone(b.dataset.tone);
+  world.setLightingMode(lightingMode);
   markDirty();
 });
 document.querySelectorAll('[data-floor]').forEach((b) => b.onclick = () => {
@@ -294,6 +299,19 @@ function stopTour() {
   document.getElementById('tour-banner').classList.add('hidden');
 }
 document.getElementById('btn-tour').onclick = () => (tourRunning ? stopTour() : startTour());
+// A square, live camera view retains the reference composition on any display.
+const frameButton = document.getElementById('btn-frame');
+let squareFrame = false;
+frameButton.onclick = () => {
+  squareFrame = !squareFrame;
+  frameButton.classList.toggle('active', squareFrame);
+  frameButton.setAttribute('aria-pressed', String(squareFrame));
+  if (squareFrame) {
+    stopTour();
+    goToView('hero', 0);
+  }
+  resizeView();
+};
 document.getElementById('btn-screenshot').onclick = () => {
   composer.render();
   const a = document.createElement('a');
@@ -307,7 +325,9 @@ document.getElementById('btn-fullscreen').onclick = () => {
 };
 
 function resizeView() {
-  const w = innerWidth, h = innerHeight, pr = renderScale(w, h);
+  const edge = Math.min(innerWidth, innerHeight);
+  const w = squareFrame ? edge : innerWidth, h = squareFrame ? edge : innerHeight;
+  const pr = renderScale(w, h);
   camera.aspect = w / h;
   camera.fov = roomFov(camera.aspect);
   camera.updateProjectionMatrix();
@@ -342,8 +362,9 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', (e) => {
   if (isDragging && pointerMoved < 6 && e.target === renderer.domElement) {
-    ndc.x = (e.clientX / innerWidth) * 2 - 1;
-    ndc.y = -(e.clientY / innerHeight) * 2 + 1;
+    const frame = renderer.domElement.getBoundingClientRect();
+    ndc.x = ((e.clientX - frame.left) / frame.width) * 2 - 1;
+    ndc.y = -((e.clientY - frame.top) / frame.height) * 2 + 1;
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects([world.wardrobes.root, world.television.mesh, world.television.artMesh], true);
     if (hits.length) {
@@ -402,6 +423,7 @@ function updateMinimap() {
   mapCone.setAttribute('points', `${sx},${sy} ${(sx + Math.cos(a - sp) * r).toFixed(1)},${(sy + Math.sin(a - sp) * r).toFixed(1)} ${(sx + Math.cos(a + sp) * r).toFixed(1)},${(sy + Math.sin(a + sp) * r).toFixed(1)}`);
 }
 
+const photoPosition = new THREE.Vector3(...world.views.find(v => v.id === 'hero').pos);
 let lastMs = performance.now();
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
@@ -465,6 +487,15 @@ function animate(now = performance.now()) {
 
   if (dirty || moving) {
     dirty = false;
+    // Shift the lens for a level architectural photograph with parallel verticals.
+    const framing = 1 - THREE.MathUtils.smoothstep(camera.position.distanceTo(photoPosition), 0, 1.6);
+    const focal = 420 * THREE.MathUtils.clamp(camera.aspect ** 0.32, 0.85, 1.10);
+    const photoFov = THREE.MathUtils.radToDeg(2 * Math.atan(512 / focal));
+    camera.fov = THREE.MathUtils.lerp(roomFov(camera.aspect), photoFov, framing);
+    camera.updateProjectionMatrix();
+    camera.projectionMatrix.elements[8] -= framing * 132 / 1024 / Math.max(0.9, camera.aspect);
+    camera.projectionMatrix.elements[9] += framing * 36 / 1024;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     composer.render();
     updateMinimap();
   }

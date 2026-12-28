@@ -8,11 +8,11 @@ const obstacles = [
   { minX: NIGHTSTANDS.south.minX - 0.05, maxX: NIGHTSTANDS.south.maxX + 0.14, minZ: NIGHTSTANDS.south.centerZ - NIGHTSTANDS.south.width * 0.5 - 0.1, maxZ: NIGHTSTANDS.south.centerZ + NIGHTSTANDS.south.width * 0.5 + 0.1 },
   { minX: NIGHTSTANDS.north.minX - 0.05, maxX: NIGHTSTANDS.north.maxX + 0.14, minZ: NIGHTSTANDS.north.centerZ - NIGHTSTANDS.north.width * 0.5 - 0.1, maxZ: NIGHTSTANDS.north.centerZ + NIGHTSTANDS.north.width * 0.5 + 0.1 },
   // East window sculptural planters
-  { minX: 4.55, maxX: SUITE_W, minZ: 3.72, maxZ: 4.65 },
+  { minX: 3.95, maxX: SUITE_W, minZ: 4.12, maxZ: 5.5 },
   { minX: 4.78, maxX: SUITE_W, minZ: 0.25, maxZ: 0.95 },
   // South media console
   { minX: 1.05, maxX: 3.55, minZ: SUITE_D - 0.62, maxZ: SUITE_D },
-  // Rounded archway partition left & right wings (clear opening X in [1.62, 4.13] at Z = 3.50)
+  // Rounded archway partition left & right wings (clear opening X in [1.06, 4.13] at Z = 3.50)
   { minX: -0.1, maxX: ARCH_X0 + 0.22, minZ: ARCH_Z0 - 0.18, maxZ: ARCH_Z1 + 0.18 },
   { minX: ARCH_X1 - 0.22, maxX: SUITE_W + 0.1, minZ: ARCH_Z0 - 0.18, maxZ: ARCH_Z1 + 0.18 },
   // Alcove built-in 3-bay wardrobes

@@ -437,7 +437,7 @@ export async function createKidsMaterials(maxAniso = 8) {
 
   // Rich satin glazed dark-espresso stoneware tulip cup matching furn_lamp_closeup.png
   const lampCeramicMat = new THREE.MeshPhysicalMaterial({
-    color: 0x625448,
+    color: 0x35251a,
     roughness: 0.26,
     metalness: 0.06,
     clearcoat: 0.52,
@@ -458,7 +458,7 @@ export async function createKidsMaterials(maxAniso = 8) {
     color: 0xfffaf2,
     roughness: 0.90,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.32,
     emissive: new THREE.Color(0xfff5e6),
     emissiveIntensity: 0.38,
     sheen: 0.25,
@@ -537,7 +537,7 @@ export async function createKidsMaterials(maxAniso = 8) {
     normalMap: rugNrmTex,
     normalScale: new THREE.Vector2(0.55, 0.55),
     roughness: 0.96,
-    color: 0xd4d0ca,
+    color: 0xb7bab9,
     sheen: 0.24,
     sheenRoughness: 0.88,
     sheenColor: new THREE.Color(0xeae6e0),
@@ -697,10 +697,10 @@ export async function createKidsMaterials(maxAniso = 8) {
       }
     },
     setDaylight(factor) {
-      cityBackdropMat.color.setScalar(Math.min(1.12, Math.max(0.16, factor * 1.06)));
-      sheerDrapeMat.emissiveIntensity = 0.38 * factor;
-      floorMat.lightMapIntensity = 1.42 * factor;
-      rugMat.lightMapIntensity = 1.42 * factor;
+      cityBackdropMat.color.setScalar(Math.max(0.035, factor * 2.8));
+      sheerDrapeMat.emissiveIntensity = 0.65 * factor;
+      floorMat.lightMapIntensity = 0.28 * factor;
+      rugMat.lightMapIntensity = 0.28 * factor;
       southWallMat.lightMapIntensity = 1.25 * factor;
       southMarbleMat.lightMapIntensity = 1.15 * factor;
     },

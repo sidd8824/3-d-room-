@@ -10,7 +10,7 @@ export const EYE_H = 1.48;
 export const ARCH_Z0 = 3.38;
 export const ARCH_Z1 = 3.62;
 export const ARCH_ZC = (ARCH_Z0 + ARCH_Z1) * 0.5;
-export const ARCH_X0 = 1.40;
+export const ARCH_X0 = 0.84;
 export const ARCH_X1 = 4.35;
 export const ARCH_TOP_Y = 3.08;
 export const ARCH_RADIUS = 0.68;
@@ -26,15 +26,15 @@ export const BED = {
 };
 
 export const NIGHTSTANDS = {
-  south: { minX: 0.02, maxX: 0.58, centerZ: 7.98, width: 0.92, depth: 0.54, minY: 0.22, maxY: 0.54 },
+  south: { minX: 0.02, maxX: 0.58, centerZ: 7.71, width: 0.67, depth: 0.54, minY: 0.22, maxY: 0.54 },
   north: { minX: 0.02, maxX: 0.58, centerZ: 4.72, width: 0.92, depth: 0.54, minY: 0.22, maxY: 0.54 },
 };
 
 export const RUG = {
   minX: 0.22,
-  maxX: 4.35,
+  maxX: 3.26,
   minZ: 4.55,
-  maxZ: 8.20,
+  maxZ: 7.49,
 };
 
 export const WINDOWS = {
@@ -60,7 +60,7 @@ export const ALCOVE = {
 };
 
 export const KIDS_VIEWS = [
-  { id: 'hero', name: 'Hero Overview', mode: 'walk', pos: [3.22, 1.34, 9.04], target: [2.22, 1.56, 4.10], showCeiling: true },
+  { id: 'hero', name: 'Hero Overview', mode: 'walk', pos: [1.83, 1.48, 9.04], target: [1.83, 1.48, 4.10], showCeiling: true },
   { id: 'feature_wall', name: 'Contour Wall', mode: 'walk', pos: [4.38, 1.48, 6.45], target: [0.16, 1.55, 6.28], showCeiling: true },
   { id: 'ceiling', name: 'Twin-Ring Ceiling', mode: 'walk', pos: [3.65, 1.15, 8.55], target: [2.52, 3.12, 5.75], showCeiling: true },
   { id: 'archway', name: 'Rounded Archway', mode: 'walk', pos: [2.95, 1.48, 6.18], target: [2.85, 1.50, 1.15], showCeiling: true },
