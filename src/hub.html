@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Villa 512 · Interactive 3D Residence</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    background: radial-gradient(circle at 20% 0%, #2b2219 0%, #14100d 55%, #0d0a08 100%);
+    color: #f6efe4;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 52px 24px 64px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 18px;
+    border-bottom: 1px solid rgba(212, 175, 55, 0.28);
+    padding-bottom: 24px;
+    margin-bottom: 36px;
+  }
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 2.6px;
+    text-transform: uppercase;
+    color: #e8c064;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(32px, 4.6vw, 48px);
+    letter-spacing: 0.4px;
+    color: #faf4ea;
+  }
+  .subtitle {
+    color: #cbbda9;
+    font-size: 14px;
+    max-width: 440px;
+    line-height: 1.55;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 26px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+    color: inherit;
+    background: rgba(25, 20, 16, 0.9);
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    border-radius: 14px;
+    overflow: hidden;
+    transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+  }
+  .card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(232, 192, 100, 0.85);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  }
+  .thumb {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: linear-gradient(135deg, #2a2118, #1a140f);
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.45s ease;
+  }
+  .card:hover .thumb img { transform: scale(1.04); }
+  .room-num {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(16, 12, 9, 0.82);
+    border: 1px solid rgba(232, 192, 100, 0.52);
+    font-size: 11px;
+    letter-spacing: 1.4px;
+    color: #f6d986;
+    font-weight: 600;
+  }
+  .dim-badge {
+    position: absolute;
+    bottom: 14px;
+    right: 14px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(16, 12, 9, 0.8);
+    color: #e6dac8;
+    font-size: 11px;
+  }
+  .body {
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .card h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: 24px;
+    color: #fff8ed;
+  }
+  .card p {
+    font-size: 13px;
+    color: #c7b8a4;
+    line-height: 1.5;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .tag {
+    font-size: 10.5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(232, 192, 100, 0.11);
+    border: 1px solid rgba(232, 192, 100, 0.25);
+    color: #e9d29c;
+  }
+  .cta {
+    margin-top: auto;
+    padding-top: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f6d986;
+    letter-spacing: 0.3px;
+  }
+  footer {
+    margin-top: 38px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #9e9180;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">Interactive 3D Architecture · Villa 512</div>
+        <h1>Select a Suite to Explore</h1>
+      </div>
+      <p class="subtitle">
+        Each suite loads on demand when opened — nothing heavy downloads until you step inside a room.
+      </p>
+    </header>
+
+    <section class="grid" aria-label="Available 3D Suites">
+      <!--__ROOM_CARDS__-->
+    </section>
+
+    <footer>
+      <span>Built for instant WebGL walkthroughs on desktop &amp; mobile</span>
+      <span>Live lighting moods · Interactive wardrobes &amp; finishes</span>
+    </footer>
+  </main>
+</body>
+</html>

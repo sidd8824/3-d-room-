@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<title>Villa 512 · Room 2 — Kids' Sculptural Suite</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #171411;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #f6f2eb;
+    user-select: none; -webkit-user-select: none;
+  }
+  #startup {
+    position:fixed; inset:0; z-index:100; display:grid; place-content:center;
+    gap:12px; text-align:center; background:#191510; color:#f6efe5;
+  }
+  #startup strong { font:32px Georgia,serif; }
+  #startup span { color:#d6bc92; font-size:14px; }
+  #startup button { padding:10px; color:inherit; background:none; border:1px solid #a9926c; cursor:pointer; }
+  #viewport { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  #top-left {
+    position: fixed; top: 12px; left: 12px; z-index: 15;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .hub-back {
+    padding: 7px 11px; text-decoration: none;
+    background: rgba(20, 16, 13, 0.86);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(212, 175, 55, 0.5);
+    color: #f6d986; font-size: 12px; font-weight: 600;
+    transition: background 0.14s ease;
+  }
+  .hub-back:hover { background: rgba(78, 56, 34, 0.94); color: #fff; }
+  #scene-badge {
+    padding: 7px 12px;
+    background: rgba(20, 16, 13, 0.8);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(212, 175, 55, 0.38);
+    font-size: 12px; letter-spacing: 0.35px; color: #f6f2eb; pointer-events: none;
+  }
+  #scene-badge span { color: #e8c064; font-weight: 600; }
+
+  #view-menu {
+    position: fixed; top: 12px; right: 12px; width: 158px; z-index: 20;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  #view-list {
+    display: flex; flex-direction: column; gap: 2px;
+    overflow-y: auto; max-height: min(400px, calc(100dvh - 124px));
+    transition: max-height 0.25s ease, opacity 0.2s ease;
+  }
+  #view-list.collapsed { max-height: 0; opacity: 0; pointer-events: none; }
+  .view-item {
+    appearance: none; border: none; width: 100%; flex-shrink: 0; height: 30px; padding: 0 10px;
+    text-align: left; font-size: 12px; font-weight: 500; color: #f1ede6;
+    background: rgba(20, 16, 13, 0.82); backdrop-filter: blur(6px);
+    cursor: pointer; transition: background 0.14s ease;
+  }
+  .view-item:hover { background: rgba(78, 56, 34, 0.92); color: #fff; }
+  .view-item.active { background: rgba(14, 11, 9, 0.95); box-shadow: inset 3px 0 0 #e8c064; color: #f6d986; }
+  #view-list-toggle {
+    appearance: none; border: none; width: 100%; height: 18px;
+    background: rgba(20, 16, 13, 0.82); color: #d6cfc4; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #view-list-toggle.collapsed svg { transform: rotate(180deg); }
+
+  #toolbar { position: fixed; right: 12px; bottom: 12px; z-index: 20; display: flex; align-items: stretch; gap: 2px; }
+  #toolbar-buttons { display: flex; gap: 2px; overflow: hidden; max-width: 380px; transition: max-width 0.25s ease, opacity 0.2s ease; }
+  #toolbar.collapsed #toolbar-buttons { max-width: 0; opacity: 0; pointer-events: none; }
+  #toolbar.collapsed #toolbar-collapse svg { transform: rotate(180deg); }
+  .tb-btn {
+    appearance: none; border: none; width: 46px; height: 46px;
+    background: rgba(20, 16, 13, 0.85); backdrop-filter: blur(6px);
+    color: #f3efe8; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 17px; font-weight: 600; transition: background 0.14s ease;
+  }
+  .tb-btn:hover { background: rgba(62, 47, 32, 0.94); }
+  .tb-btn.active { background: rgba(176, 128, 46, 0.92); color: #fff; }
+  #toolbar-collapse { width: 18px; }
+
+  #minimap-panel {
+    position: fixed; left: 12px; bottom: 12px; width: 230px;
+    background: rgba(18, 15, 12, 0.92); backdrop-filter: blur(8px);
+    border: 1px solid rgba(212, 175, 55, 0.34); z-index: 22; padding: 10px;
+  }
+  .panel-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; letter-spacing: 1.2px; text-transform: uppercase;
+    color: #e8c064; margin-bottom: 7px; font-weight: 600;
+  }
+  .panel-close { appearance: none; border: none; background: none; color: #cfc6b8; font-size: 16px; cursor: pointer; }
+  #minimap-svg { width: 100%; height: auto; display: block; background: rgba(255,255,255,0.03); }
+  .map-pin { cursor: pointer; }
+  .map-lbl { font-size: 7px; fill: #e6dfd5; pointer-events: none; font-weight: 600; }
+
+  #custom-panel {
+    position: fixed; right: 12px; bottom: 66px; width: 288px; max-height: calc(100vh - 96px);
+    overflow-y: auto; background: rgba(18, 15, 12, 0.94); backdrop-filter: blur(10px);
+    border: 1px solid rgba(212, 175, 55, 0.36); z-index: 24; padding: 12px 13px;
+  }
+  .cg { margin-top: 10px; }
+  .cg-label { font-size: 9.5px; letter-spacing: 1.15px; text-transform: uppercase; color: #bfb4a4; margin-bottom: 5px; }
+  .swatch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .swatch-grid.tri { grid-template-columns: 1fr 1fr 1fr; }
+  .swatch-btn {
+    appearance: none; border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(255,255,255,0.05); color: #efeae2;
+    font-size: 10.5px; padding: 6.5px 7px; cursor: pointer;
+    display: flex; align-items: center; gap: 5px; text-align: left;
+  }
+  .swatch-btn:hover { background: rgba(255,255,255,0.14); }
+  .swatch-btn.active { border-color: #e8c064; background: rgba(212, 165, 55, 0.25); color: #fff; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.35); }
+  .led { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #5a5248; }
+  .swatch-btn.active .led { background: #ffd06b; box-shadow: 0 0 6px #ffb73b; }
+
+  #storage {
+    position:fixed; bottom:68px; left:50%; transform:translateX(-50%); z-index:19;
+    padding:6px; border:1px solid #b9955b88; border-radius:10px;
+    background:#211a14ed; color:#fff4e2; font-size:12px; text-align:center;
+  }
+  #storage button { background:#ffffff0c; color:inherit; border:1px solid #ffffff30; border-radius:6px; cursor:pointer; padding:7px 9px; font:inherit; margin:2px; }
+  #storage button:hover { background:#ebc782; color:#251b0f; }
+
+  #toast-pill {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 36;
+    background: rgba(18, 15, 12, 0.92); border: 1px solid rgba(212, 175, 55, 0.55);
+    color: #f6f2eb; font-size: 12.5px; padding: 6px 14px; border-radius: 999px;
+  }
+  #tour-banner {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 18;
+    background: rgba(18, 15, 12, 0.9); border: 1px solid rgba(212, 175, 55, 0.4);
+    padding: 7px 14px; border-radius: 999px; font-size: 12px; color: #f5efe6;
+  }
+  #help-overlay {
+    position: fixed; inset: 0; z-index: 40; background: rgba(10, 8, 6, 0.5);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .help-card {
+    width: min(580px, 100%); background: rgba(20, 16, 13, 0.96);
+    border: 1px solid rgba(212, 175, 55, 0.34); padding: 20px 24px 22px; position: relative;
+  }
+  #help-close { position: absolute; top: 10px; right: 14px; appearance: none; border: none; background: none; color: #cfc6b8; font-size: 22px; cursor: pointer; }
+  .help-title { text-align: center; font-size: 13px; letter-spacing: 2px; color: #e8c064; font-weight: 600; margin-bottom: 14px; }
+  .help-cols { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .help-row { font-size: 12px; color: #cfc7bc; margin-bottom: 8px; line-height: 1.4; }
+  .help-row strong { display: block; color: #fff; }
+  .hidden { display: none !important; }
+  @media (max-width: 640px) { #scene-badge { display: none; } .tb-btn { width: 40px; height: 40px; } }
+</style>
+</head>
+<body>
+  <div id="startup">
+    <strong>Villa 512 · Room 2</strong>
+    <span role="status">Loading Kids' Sculptural Suite…</span>
+    <button hidden onclick="location.reload()">Retry</button>
+  </div>
+  <script>
+    function loadFailed() {
+      const panel = document.getElementById('startup');
+      if (!panel) return;
+      panel.querySelector('span').textContent = 'Could not open Kids Suite. Check WebGL support and connection.';
+      panel.querySelector('button').hidden = false;
+    }
+    window.addEventListener('error', loadFailed);
+    window.addEventListener('unhandledrejection', loadFailed);
+  </script>
+  <div id="viewport"></div>
+
+  <div id="top-left">
+    <a class="hub-back" href="__HUB_URL__">&larr; All Rooms</a>
+    <div id="scene-badge">Villa 512 · <span>Room 2 · Kids' Sculptural Suite</span></div>
+  </div>
+
+  <nav id="view-menu" aria-label="Room Views">
+    <div id="view-list"></div>
+    <button id="view-list-toggle" title="Toggle views">
+      <svg width="12" height="8" viewBox="0 0 12 8" fill="none"><path d="M1.5 6.5L6 2L10.5 6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </nav>
+
+  <aside id="minimap-panel" class="hidden" aria-label="CAD Floor Plan">
+    <div class="panel-hdr">
+      <span>Kids' Suite Plan</span>
+      <button class="panel-close" id="minimap-close">&times;</button>
+    </div>
+    <svg id="minimap-svg" viewBox="0 0 180 280">
+      <rect x="20" y="16" width="140" height="248" fill="#231e19" stroke="#a69580" stroke-width="1.5"/>
+      <!-- East windows -->
+      <line x1="160" y1="25" x2="160" y2="100" stroke="#6cc8ff" stroke-width="3"/>
+      <line x1="160" y1="122" x2="160" y2="252" stroke="#6cc8ff" stroke-width="3"/>
+      <!-- Archway divider -->
+      <line x1="20" y1="110" x2="55" y2="110" stroke="#a69580" stroke-width="2"/>
+      <line x1="129" y1="110" x2="160" y2="110" stroke="#a69580" stroke-width="2"/>
+      <!-- Wardrobes -->
+      <rect x="20" y="24" width="15" height="76" fill="#4f3724" stroke="#8f7254"/>
+      <!-- Contour Wall highlight -->
+      <line x1="22" y1="120" x2="22" y2="258" stroke="#ffba52" stroke-width="3"/>
+      <!-- Bed -->
+      <g class="map-pin" data-view="bed_detail"><rect x="24" y="156" width="62" height="58" rx="6" fill="#cfc3b0" stroke="#f0e4d2"/></g>
+      <!-- Ceiling twin rings dashed -->
+      <ellipse cx="86" cy="182" rx="34" ry="44" fill="none" stroke="rgba(232,192,100,0.4)" stroke-dasharray="3 2"/>
+      <g class="map-pin" data-view="alcove_lounge"><circle cx="90" cy="60" r="4.5" fill="#e8c064"/><text class="map-lbl" x="56" y="48">LOUNGE &amp; STUDY</text></g>
+      <g class="map-pin" data-view="hero"><circle cx="118" cy="240" r="4.5" fill="#e8c064"/><text class="map-lbl" x="62" y="244">BEDROOM</text></g>
+      <polygon id="map-cam-cone" points="118,240 100,218 122,218" fill="rgba(232,192,100,0.34)"/>
+      <circle id="map-cam-dot" cx="118" cy="240" r="4" fill="#ff5454" stroke="#fff" stroke-width="1.3"/>
+    </svg>
+  </aside>
+
+  <aside id="custom-panel" class="hidden" aria-label="Lighting and Design Studio">
+    <div class="panel-hdr">
+      <span>Design &amp; Lighting Studio</span>
+      <button class="panel-close" id="custom-close">&times;</button>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Render quality</div>
+      <div class="swatch-grid tri" role="group">
+        <button class="swatch-btn" data-quality="smooth">Smooth</button>
+        <button class="swatch-btn active" data-quality="high">High</button>
+        <button class="swatch-btn" data-quality="ultra">Ultra</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Lighting Mood</div>
+      <div class="swatch-grid">
+        <button class="swatch-btn active" data-mood="day"><span class="dot" style="background:#f5e4c2"></span>Daylight</button>
+        <button class="swatch-btn" data-mood="golden"><span class="dot" style="background:#ebaa58"></span>Golden Hour</button>
+        <button class="swatch-btn" data-mood="evening"><span class="dot" style="background:#8a6b48"></span>Evening</button>
+        <button class="swatch-btn" data-mood="night"><span class="dot" style="background:#2e261f"></span>Night Glow</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Light Circuits</div>
+      <div class="swatch-grid">
+        <button class="swatch-btn active" data-circuit="ceiling"><span class="led"></span>Ceiling Rings</button>
+        <button class="swatch-btn active" data-circuit="relief"><span class="led"></span>Contour Wall</button>
+        <button class="swatch-btn active" data-circuit="lamps"><span class="led"></span>Bedside Lamps</button>
+        <button class="swatch-btn active" data-circuit="alcove"><span class="led"></span>Alcove Ribbons</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Backlight Warmth</div>
+      <div class="swatch-grid tri">
+        <button class="swatch-btn active" data-tone="gold">Warm Gold</button>
+        <button class="swatch-btn" data-tone="champagne">Champagne</button>
+        <button class="swatch-btn" data-tone="amber">Deep Amber</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Floor Finish</div>
+      <div class="swatch-grid">
+        <button class="swatch-btn active" data-floor="oak"><span class="dot" style="background:#d9ba8e"></span>Blond Oak</button>
+        <button class="swatch-btn" data-floor="parquet"><span class="dot" style="background:#6f4324"></span>Radial Parquet</button>
+        <button class="swatch-btn" data-floor="walnut"><span class="dot" style="background:#7a5436"></span>Walnut</button>
+        <button class="swatch-btn" data-floor="marble"><span class="dot" style="background:#ece3d5"></span>Calacatta</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Contour Wall Finish</div>
+      <div class="swatch-grid tri">
+        <button class="swatch-btn active" data-wall="cream">Ivory Relief</button>
+        <button class="swatch-btn" data-wall="walnut">Warm Oak</button>
+        <button class="swatch-btn" data-wall="travertine">Travertine</button>
+      </div>
+    </div>
+  </aside>
+
+  <div id="storage" hidden>
+    <span id="storage-label">Wardrobe open</span>
+    <div>
+      <button data-drawer="2">Top</button><button data-drawer="1">Mid</button><button data-drawer="0">Low</button>
+      <button id="clothes">Hide clothes</button><button id="shut">Close</button>
+    </div>
+  </div>
+  <div id="toast-pill" class="hidden"></div>
+  <div id="tour-banner" class="hidden">Guided Auto-Tour Active · Drag or click anywhere to pause</div>
+
+  <div id="toolbar">
+    <button class="tb-btn" id="toolbar-collapse" title="Collapse toolbar">
+      <svg width="8" height="12" viewBox="0 0 8 12" fill="none"><path d="M1.5 1.5L6 6L1.5 10.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <div id="toolbar-buttons">
+      <button class="tb-btn" id="btn-help" title="Controls Help (H)">?</button>
+      <button class="tb-btn" id="btn-minimap" title="CAD Floor Plan (M)">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="1"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-customizer" title="Design Studio (C)">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.4" fill="currentColor"/><circle cx="15" cy="10" r="1.4" fill="currentColor"/><circle cx="12" cy="15" r="1.4" fill="currentColor"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-tour" title="Guided Auto-Tour">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="18" r="2.2" fill="currentColor"/><circle cx="18" cy="6" r="2.2" fill="currentColor"/><path d="M6 15.5V11a3 3 0 0 1 6 0v2a3 3 0 0 0 6 0V8.5"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-lighting" title="Cycle Lighting Moods">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-screenshot" title="Save Screenshot (P)">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </button>
+      <button class="tb-btn" id="btn-fullscreen" title="Fullscreen (F)">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3v5M21 8V3h-5M3 16v5h5M16 21h5v-5"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="help-overlay" class="hidden">
+    <div class="help-card" role="dialog">
+      <button id="help-close">&times;</button>
+      <div class="help-title">KIDS' SCULPTURAL SUITE · CONTROLS</div>
+      <div class="help-cols">
+        <div class="help-col">
+          <div class="help-row"><strong>Drag</strong>Look around or orbit Dollhouse 3D</div>
+          <div class="help-row"><strong>WASD / Arrows</strong>Walk freely through the bedroom &amp; study archway</div>
+        </div>
+        <div class="help-col">
+          <div class="help-row"><strong>Wardrobes</strong>Tap any wardrobe door in the alcove, then tap drawers to slide open</div>
+          <div class="help-row"><strong>TV</strong>Tap the 55" screen on the south wall to power on artwork</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">/*__BUNDLE__*/</script>
+</body>
+</html>
