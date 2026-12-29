@@ -132,3 +132,29 @@ assert(draws.some(m => m.material === glass));
 assert(box(decor).min.distanceTo(before.min) < 1e-5);
 assert(box(decor).max.distanceTo(before.max) < 1e-5);
 console.log('Static decor batching preserves placement and transparency');
+
+// Printed book faces keep their own UVs and the source box stays reusable.
+const sharedBox = new THREE.BoxGeometry();
+const cover = new THREE.MeshStandardMaterial();
+const book = new THREE.Mesh(sharedBox, [brass, brass, cover, brass, brass, brass]);
+const shelf = new THREE.Group();
+shelf.add(book);
+batchDecor(shelf);
+assert.equal(sharedBox.groups.length, 6);
+assert.equal(book.geometry.groups.length, 2);
+assert.equal(book.geometry.index.count, 36);
+const printed = book.geometry.groups.find(g => book.material[g.materialIndex] === cover);
+assert.deepEqual([...book.geometry.index.array.slice(printed.start, printed.start + printed.count)],
+  [...sharedBox.index.array.slice(12, 18)]);
+
+// Lighting optimization must retain the existing finish and its shader cache key.
+const { optimizeLocalLights } = await import('../src/kids/performance.js');
+cover.customProgramCacheKey = () => 'custom-finish';
+cover.onBeforeCompile = shader => { shader.fragmentShader += '\n// custom finish'; };
+optimizeLocalLights(shelf);
+const shader = { fragmentShader: '#include <lights_fragment_begin>' };
+cover.onBeforeCompile(shader);
+assert.match(shader.fragmentShader, /if \(directLight.visible\) RE_Direct/);
+assert.match(shader.fragmentShader, /custom finish/);
+assert.match(cover.customProgramCacheKey(), /custom-finish/);
+console.log('Book materials and local-light shader integration passed');

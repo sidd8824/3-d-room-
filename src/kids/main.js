@@ -1,4 +1,4 @@
-import { motionRenderer } from './performance.js';
+import { optimizeLocalLights } from './performance.js';
 import { approachKids } from './navigation.js';
 import { bindStick, pickRoom, walkAnimation } from './explore.js';
 import { renderer } from '../renderer.js';
@@ -72,7 +72,7 @@ const ArchPhotoGradeShader = {
 
 const container = document.getElementById('viewport');
 loader.dispose?.();
-const gl = renderer.getContext();
+
 const mobile = matchMedia('(pointer: coarse)').matches;
 const budgets = mobile ? { smooth: 1650000, high: 2450000, ultra: 3600000 } : { smooth: 2250000, high: 3800000, ultra: 6400000 };
 let quality = 'high';
@@ -110,7 +110,7 @@ composer.setSize(innerWidth, innerHeight);
 
 const n8aoPass = new N8AOPass(scene, camera, innerWidth, innerHeight);
 // Use the same single-sample scene pipeline both in motion and at rest.
-// SMAA smooths the final still without multisampling the full HDR scene.
+// SMAA smooths every frame without multisampling the full HDR scene.
 n8aoPass.beautyRenderTarget.samples = 0;
 n8aoPass.configuration.gammaCorrection = false;
 n8aoPass.autoDetectTransparency = false;
@@ -163,6 +163,7 @@ const world = buildKidsSuite(scene, mats, {
   },
 });
 
+optimizeLocalLights(scene);
 document.getElementById('startup')?.remove();
 
 let mode = 'walk';
@@ -196,6 +197,7 @@ function goToView(id, duration = 0.75) {
   scrollSpeed = 0;
   document.getElementById('walk-stick').hidden = v.mode === 'orbit';
   activeViewId = v.id;
+  const ceilingChanged = mode !== v.mode;
   mode = v.mode;
   world.setCeilingVisible(v.showCeiling !== false);
   const endPos = new THREE.Vector3(...v.pos);
@@ -218,7 +220,7 @@ function goToView(id, duration = 0.75) {
     transition = { startPos: camera.position.clone(), endPos, startQuat: camera.quaternion.clone(), endQuat, target, elapsed: 0, duration };
   }
   updateActiveViewUI();
-  markDirty(true);
+  markDirty(ceilingChanged);
 }
 window.__kidsGoInstant = (id) => goToView(id, 0);
 window.__kidsWorld = world;
@@ -568,15 +570,16 @@ function updateMinimap() {
   const sy = THREE.MathUtils.clamp((camera.position.z / SUITE_D) * MAP.depth + MAP.z, 18, MAP.depth + MAP.z - 2);
   mapDot.setAttribute('cx', sx.toFixed(1));
   mapDot.setAttribute('cy', sy.toFixed(1));
-  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const fwd = forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
   const a = Math.atan2(fwd.z, fwd.x);
   const r = 22, sp = 0.45;
   mapCone.setAttribute('points', `${sx},${sy} ${(sx + Math.cos(a - sp) * r).toFixed(1)},${(sy + Math.sin(a - sp) * r).toFixed(1)} ${(sx + Math.cos(a + sp) * r).toFixed(1)},${(sy + Math.sin(a + sp) * r).toFixed(1)}`);
 }
 
 const photoPosition = new THREE.Vector3(...world.views.find(v => v.id === 'hero').pos);
-const renderMotion = motionRenderer(renderer, scene, camera, gradePass, mobile);
-let settleAt = 0, lastShadow = 0, pendingShadow = false;
+const look = new THREE.Euler(0, 0, 0, 'YXZ');
+const forward = new THREE.Vector3(), right = new THREE.Vector3(), previousPosition = new THREE.Vector3();
+let lastShadow = 0, pendingShadow = false;
 let lastMs = performance.now();
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
@@ -589,8 +592,11 @@ function animate(now = performance.now()) {
   if (world.lightingDirector.update(dt)) moving = true;
   if (world.atmosphere.update(dt)) moving = true;
 
+  // Only moving objects and light changes invalidate the cached shadow map.
+  // Flush the last update even if the camera keeps moving.
   if (moving) pendingShadow = true;
-  if (moving && now - lastShadow > 140) {
+  if (pendingShadow && (!moving || now - lastShadow > 140)) {
+    dirty = true;
     pendingShadow = false;
     renderer.shadowMap.needsUpdate = true;
     lastShadow = now;
@@ -626,7 +632,7 @@ function animate(now = performance.now()) {
     if (Math.abs(targetYaw - yaw) > 0.0005 || Math.abs(targetPitch - pitch) > 0.0005) moving = true;
     yaw += (targetYaw - yaw) * k;
     pitch += (targetPitch - pitch) * k;
-    camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    camera.quaternion.setFromEuler(look.set(pitch, yaw, 0));
 
     const moveZ = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const moveX = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -635,15 +641,15 @@ function animate(now = performance.now()) {
     scrollSpeed *= Math.exp(-7 * dt);
     if (Math.abs(scrollSpeed) < .015) scrollSpeed = 0;
     if (velocity.lengthSq()) {
-      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      const fwd = forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
       fwd.y = 0; fwd.normalize();
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      right.set(1, 0, 0).applyQuaternion(camera.quaternion);
       right.y = 0; right.normalize();
-      const prev = camera.position.clone();
+      const prev = previousPosition.copy(camera.position);
       camera.position.addScaledVector(fwd, velocity.y * dt).addScaledVector(right, velocity.x * dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, EYE_H, 8, dt);
       world.clampWalkPosition(camera.position, prev);
-      moving = true;
+      if (!camera.position.equals(prev)) moving = true;
     }
   }
 
@@ -656,8 +662,7 @@ function animate(now = performance.now()) {
     }
   }
 
-  const settle = settleAt && now >= settleAt && !moving;
-  if (dirty || moving || settle) {
+  if (dirty || moving) {
     dirty = false;
     // Shift the lens for a level architectural photograph with parallel verticals.
     const framing = 1 - THREE.MathUtils.smoothstep(camera.position.distanceTo(photoPosition), 0, 1.6);
@@ -668,15 +673,8 @@ function animate(now = performance.now()) {
     camera.projectionMatrix.elements[8] -= framing * 28 / 1024 / Math.max(0.9, camera.aspect);
     camera.projectionMatrix.elements[9] += framing * 36 / 1024;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    if (moving || (settleAt && !settle)) {
-      settleAt = now + 50;
-      renderMotion(quality, mode === 'orbit');
-    } else {
-      if (pendingShadow) renderer.shadowMap.needsUpdate = true;
-      pendingShadow = false;
-      settleAt = 0;
-      composer.render();
-    }
+    // Resolution, lighting and edge smoothing stay fixed until resize or a quality change.
+    composer.render();
     updateMinimap();
   }
 }

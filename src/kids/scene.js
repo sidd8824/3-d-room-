@@ -382,7 +382,8 @@ export function buildKidsSuite(scene, mats, opts = {}) {
   buildMicroDetailsWalls(decor, mats);
   buildMicroDetailsGlassAndMetals(decor, ceilingGroup, mats);
 
-  batchDecor(decor);
+  for (const group of [decor, studyWall.group, nightstands.group, wallArt.group,
+    ceilFixtures.group, lobby.group, bedPolish.group]) batchDecor(group);
 
   // Dollhouse 3D architectural maquette cutaway caps & soft studio floor shadow
   const cutawayGroup = new THREE.Group();

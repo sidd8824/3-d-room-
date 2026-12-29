@@ -2404,11 +2404,11 @@ function buildBrassHourglass(brassMat) {
     color: 0xf7fbff,
     roughness: 0.05,
     metalness: 0.0,
-    transmission: 0.92,
+    // Thin decorative glass should not trigger a second full-room render.
     ior: 1.48,
-    thickness: 0.010,
     transparent: true,
-    opacity: 0.98,
+    depthWrite: false,
+    opacity: 0.13,
     envMapIntensity: 1.25,
   });
   const glassBulb = new THREE.Mesh(new THREE.LatheGeometry(glassPts, 36), glassMat);
@@ -2751,10 +2751,10 @@ function buildMiniBrassClock(brassMat) {
     color: 0xffffff,
     roughness: 0.04,
     metalness: 0.0,
-    transmission: 0.94,
     ior: 1.5,
     transparent: true,
-    opacity: 0.96,
+    depthWrite: false,
+    opacity: 0.08,
   });
   const crystal = new THREE.Mesh(new THREE.CircleGeometry(r - 0.0024, 32), crystalMat);
   crystal.position.z = depth * 0.5 + 0.0038;
