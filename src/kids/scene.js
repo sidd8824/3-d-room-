@@ -1,3 +1,4 @@
+import { batchDecor } from './performance.js';
 import { refineRelief } from './relief.js';
 import { refineCeiling } from './ceilingDetail.js';
 import { dressFurniture, fitBed, shadeFurnishings } from './styling.js';
@@ -311,9 +312,11 @@ export function buildKidsSuite(scene, mats, opts = {}) {
   const studyChairsAndLamps = buildStudyChairsAndLamps(suite, studyAsset, mats);
   registerLights('lamps', studyChairsAndLamps.lights);
 
-  buildStudyPropsNorthCenter(suite, mats);
-  buildStudyPropsSouthLibrary(suite, mats);
-  buildStudyMicroDetails(suite, mats);
+  const decor = new THREE.Group();
+  suite.add(decor);
+  buildStudyPropsNorthCenter(decor, mats);
+  buildStudyPropsSouthLibrary(decor, mats);
+  buildStudyMicroDetails(decor, mats);
 
   // Recessed curtain pelmet pocket, slimline aluminum slider & luxury exterior balcony
   const windowDetail = buildWindowDetail(suite, backdropGroup, mats);
@@ -358,25 +361,27 @@ export function buildKidsSuite(scene, mats, opts = {}) {
   registerLights('lamps', nightstands.lights);
 
   // Architectural Digest nightstand styling props grounded precisely on nightstandTopY
-  const props = buildProps(suite, mats, {
+  const props = buildProps(decor, mats, {
     nightstandTopY: nightstands.topY,
   });
   registerLights('lamps', props.flameLights);
 
   // Lutron Palladiom keypad, OLED thermostat, bedside dimmers/USB-C & magnetic doorstop
-  buildHardware(suite, mats);
+  buildHardware(decor, mats);
 
   // Sculptural fluted alabaster & brass wall sconces + 3D framed plaster relief gallery art
   const wallArt = buildWallArtAndSconces(suite, mats);
   registerLights('lamps', wallArt.lights);
 
   // Ultra-fine couture micro-detailing pass
-  buildMicroDetailsBed(suite, mats);
-  buildMicroDetailsCurtain(suite, mats);
+  buildMicroDetailsBed(decor, mats);
+  buildMicroDetailsCurtain(decor, mats);
   buildMicroDetailsDoor(suite, backdropGroup, mats);
-  buildMicroDetailsFurniture(suite, mats);
-  buildMicroDetailsWalls(suite, mats);
-  buildMicroDetailsGlassAndMetals(suite, ceilingGroup, mats);
+  buildMicroDetailsFurniture(decor, mats);
+  buildMicroDetailsWalls(decor, mats);
+  buildMicroDetailsGlassAndMetals(decor, ceilingGroup, mats);
+
+  batchDecor(decor);
 
   // Soft volumetric morning sunbeam shafts & lazily drifting sunlit dust motes
   const atmosphere = buildAtmosphere(scene);

@@ -1,3 +1,4 @@
+import { motionRenderer } from './performance.js';
 import { approachKids } from './navigation.js';
 import { bindStick, pickRoom, walkAnimation } from './explore.js';
 import { renderer } from '../renderer.js';
@@ -108,9 +109,9 @@ composer.setPixelRatio(pixelRatio);
 composer.setSize(innerWidth, innerHeight);
 
 const n8aoPass = new N8AOPass(scene, camera, innerWidth, innerHeight);
-const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
-const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, gl.SAMPLES);
-n8aoPass.beautyRenderTarget.samples = Array.from(supported || []).filter((n) => n <= 4 && depthSamples?.includes(n)).sort((a, b) => b - a)[0] || 0;
+// Use the same single-sample scene pipeline both in motion and at rest.
+// SMAA smooths the final still without multisampling the full HDR scene.
+n8aoPass.beautyRenderTarget.samples = 0;
 n8aoPass.configuration.gammaCorrection = false;
 n8aoPass.autoDetectTransparency = false;
 n8aoPass.configuration.aoRadius = 0.20;
@@ -149,10 +150,8 @@ composer.addPass(new ShaderPass(FireflyClampShader));
 composer.addPass(bloomPass);
 bloomPass.setSize(Math.floor(innerWidth * pixelRatio * 0.5), Math.floor(innerHeight * pixelRatio * 0.5));
 composer.addPass(gradePass);
-if (!n8aoPass.beautyRenderTarget.samples) {
-  composer.addPass(new OutputPass());
-  composer.addPass(new SMAAPass());
-}
+composer.addPass(new OutputPass());
+composer.addPass(new SMAAPass());
 
 const [env, mats] = await Promise.all([environment, materials]);
 scene.environment = env;
@@ -576,6 +575,8 @@ function updateMinimap() {
 }
 
 const photoPosition = new THREE.Vector3(...world.views.find(v => v.id === 'hero').pos);
+const renderMotion = motionRenderer(renderer, scene, camera, gradePass, mobile);
+let settleAt = 0, lastShadow = 0, pendingShadow = false;
 let lastMs = performance.now();
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
@@ -588,7 +589,12 @@ function animate(now = performance.now()) {
   if (world.lightingDirector.update(dt)) moving = true;
   if (world.atmosphere.update(dt)) moving = true;
 
-  if (moving) renderer.shadowMap.needsUpdate = true;
+  if (moving) pendingShadow = true;
+  if (moving && now - lastShadow > 140) {
+    pendingShadow = false;
+    renderer.shadowMap.needsUpdate = true;
+    lastShadow = now;
+  }
   if (walking) {
     if (walking(dt)) interrupt();
     moving = true;
@@ -650,7 +656,8 @@ function animate(now = performance.now()) {
     }
   }
 
-  if (dirty || moving) {
+  const settle = settleAt && now >= settleAt && !moving;
+  if (dirty || moving || settle) {
     dirty = false;
     // Shift the lens for a level architectural photograph with parallel verticals.
     const framing = 1 - THREE.MathUtils.smoothstep(camera.position.distanceTo(photoPosition), 0, 1.6);
@@ -661,7 +668,15 @@ function animate(now = performance.now()) {
     camera.projectionMatrix.elements[8] -= framing * 28 / 1024 / Math.max(0.9, camera.aspect);
     camera.projectionMatrix.elements[9] += framing * 36 / 1024;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    composer.render();
+    if (moving || (settleAt && !settle)) {
+      settleAt = now + 125;
+      renderMotion(quality);
+    } else {
+      if (pendingShadow) renderer.shadowMap.needsUpdate = true;
+      pendingShadow = false;
+      settleAt = 0;
+      composer.render();
+    }
     updateMinimap();
   }
 }

@@ -110,3 +110,25 @@ for (const view of KIDS_VIEWS.filter(v => v.mode === 'walk')) {
   }
 }
 console.log('27 routes from camera presets to wardrobe, window and D1 passed');
+
+// Static batching must preserve world placement and material boundaries.
+const { batchDecor } = await import('../src/kids/performance.js');
+const decor = new THREE.Group();
+decor.position.set(1, 0, 2);
+const brass = new THREE.MeshStandardMaterial();
+const glass = new THREE.MeshStandardMaterial({ transparent: true });
+for (let i = 0; i < 4; i++) {
+  const mount = new THREE.Group();
+  mount.position.x = i * .2;
+  mount.add(new THREE.Mesh(new THREE.BoxGeometry(.15,.15,.15), i === 3 ? glass : brass));
+  decor.add(mount);
+}
+const before = box(decor);
+batchDecor(decor);
+const draws = [];
+decor.traverseVisible(m => { if (m.isMesh) draws.push(m); });
+assert.equal(draws.length, 2);
+assert(draws.some(m => m.material === glass));
+assert(box(decor).min.distanceTo(before.min) < 1e-5);
+assert(box(decor).max.distanceTo(before.max) < 1e-5);
+console.log('Static decor batching preserves placement and transparency');
