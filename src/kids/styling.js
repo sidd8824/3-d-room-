@@ -74,6 +74,10 @@ export function fitBed(root) {
       const n = NIGHTSTANDS[near ? 0 : 1];
       const target = (n.minZ+n.maxZ)/2 - (z-(near?7.71:4.66))*(n.maxZ-n.minZ)/(near ? .67 : .98);
       p.setZ(i,(root.position.z-target)/sz);
+      // Keep the foot seated on the stone while lowering the tulip silhouette.
+      if (o.name === 'Lamp_CeramicBase' || o.name === 'Lamp_GlassShade') {
+        p.setY(i, 0.52 + (p.getY(i) - 0.52) * (near ? 0.53 : 0.68));
+      }
     }
     g.computeBoundingBox();
     g.computeBoundingSphere();

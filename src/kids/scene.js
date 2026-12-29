@@ -179,7 +179,8 @@ export function buildKidsSuite(scene, mats, opts = {}) {
   // Clear interior architectural enclosure walls (measured to exact inside faces)
   const W = SUITE_W, D = SUITE_D, H = CEIL_H;
   const wall = (a, b, z) => addBox(suite, b - a, H, 0.14, mats.cleanWallMat, (a + b) / 2, H / 2, z);
-  for (const x of [-0.07, W + 0.07]) addBox(suite, 0.14, H, D, mats.cleanWallMat, x, H / 2, D / 2);
+  // Extend side walls by wall thickness at both ends so all 4 exterior Dollhouse corners miter cleanly.
+  for (const x of [-0.07, W + 0.07]) addBox(suite, 0.14, H, D + 0.28, mats.cleanWallMat, x, H / 2, D / 2);
   wall(0, WINDOW.left, -0.07);
   wall(WINDOW.right, W, -0.07);
   wall(0, ENTRY.left, D + 0.07);
@@ -383,6 +384,48 @@ export function buildKidsSuite(scene, mats, opts = {}) {
 
   batchDecor(decor);
 
+  // Dollhouse 3D architectural maquette cutaway caps & soft studio floor shadow
+  const cutawayGroup = new THREE.Group();
+  cutawayGroup.name = 'DollhouseCutawayCaps';
+  cutawayGroup.visible = false;
+  scene.add(cutawayGroup);
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xe3dbd0, roughness: 0.88, metalness: 0.0 });
+  const capWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c4230, roughness: 0.62, metalness: 0.05 });
+  const addCap = (w, d, mat, x, z, y = H + 0.004) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), mat);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    cutawayGroup.add(m);
+  };
+  // Clean mitered wall top caps around all 4 perimeter walls
+  addCap(0.142, D + 0.282, capMat, -0.07, D / 2);
+  addCap(0.142, D + 0.282, capMat, W + 0.07, D / 2);
+  addCap(W, 0.142, capMat, W / 2, -0.07);
+  addCap(W, 0.142, capMat, W / 2, D + 0.07);
+  // Replace dark top faces of floor-to-ceiling wardrobe & study cornice with finished architectural caps
+  addCap(2.966, 0.658, capWoodMat, 2.966 / 2, 5.439 + 0.658 / 2, H + 0.003);
+  addCap(0.36, 4.08, capWoodMat, 0.18, 0.64 + 4.08 / 2, H + 0.003);
+  // Soft studio shadow catcher grounding the floating cutaway plinth
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 256;
+  shadowCanvas.height = 352;
+  const sCtx = shadowCanvas.getContext('2d');
+  const sGrad = sCtx.createRadialGradient(128, 176, 42, 128, 176, 152);
+  sGrad.addColorStop(0, 'rgba(34, 24, 16, 0.28)');
+  sGrad.addColorStop(0.55, 'rgba(34, 24, 16, 0.12)');
+  sGrad.addColorStop(1, 'rgba(34, 24, 16, 0)');
+  sCtx.fillStyle = sGrad;
+  sCtx.fillRect(0, 0, 256, 352);
+  const plinthShadowTex = new THREE.CanvasTexture(shadowCanvas);
+  const plinthShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(W + 3.4, D + 3.6),
+    new THREE.MeshBasicMaterial({ map: plinthShadowTex, transparent: true, depthWrite: false })
+  );
+  plinthShadow.rotation.x = -Math.PI / 2;
+  plinthShadow.position.set(W / 2, -0.25, D / 2);
+  cutawayGroup.add(plinthShadow);
+  const pelmetObj = windowDetail.group?.getObjectByName?.('CurtainPelmetPocket');
+
   // Soft volumetric morning sunbeam shafts & lazily drifting sunlit dust motes
   const atmosphere = buildAtmosphere(scene);
 
@@ -485,6 +528,8 @@ export function buildKidsSuite(scene, mats, opts = {}) {
     setCeilingVisible(v) {
       ceilingGroup.visible = v;
       backdropGroup.visible = v;
+      cutawayGroup.visible = !v;
+      if (pelmetObj) pelmetObj.visible = v;
       atmosphere.group.visible = v && (currentMood === 'day' || currentMood === 'golden');
     },
     setLightingMode(k, instant = false) {

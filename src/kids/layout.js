@@ -26,7 +26,8 @@ export const MAP = {x:20, z:16, width:140, depth:140*SUITE_D/SUITE_W};
 const view = (id,name,pos,target) => ({id,name,pos,target,mode:'walk',showCeiling:true});
 export const KIDS_VIEWS = [
   view('hero','Bedroom from entry',[1.20,1.46,4.91],[2.98,1.44,2.37]),
-  view('feature_wall','Contour Wall',[1.24,1.46,2.47],[4.28,1.53,2.45]),
+  view('feature_wall','Contour Wall',[1.10,1.48,2.48],[4.28,1.51,2.48]),
+  view('headboard','Headboard relief',[2.98,1.34,0.68],[4.15,1.72,2.63]),
   view('ceiling','Twin-Ring Ceiling',[1.23,1.1,4.69],[2.78,3.14,2.3]),
   view('entry','D1 · Lobby Entry',[2.4,1.47,3.64],[3.73,1.25,6.09]),
   view('overview','Bedroom from window',[1.24,1.53,.72],[2.84,1.26,3.53]),
@@ -36,5 +37,5 @@ export const KIDS_VIEWS = [
   view('study_frontal','Study Wall Elevation',[2.16,1.38,2.68],[0.05,1.24,2.68]),
   view('study_detail','Study Desk Close-Up',[1.56,1.18,2.02],[0.26,0.88,1.42]),
   view('bed_detail','Bed & Nightstand',[2.18,1.13,4.18],[3.91,.75,3.05]),
-  {id:'dollhouse',name:'Dollhouse 3D',mode:'orbit',pos:[SUITE_W/2-1.8,9.8,SUITE_D/2+4.8],target:[SUITE_W/2,.95,SUITE_D/2-.15],showCeiling:false},
+  {id:'dollhouse',name:'Dollhouse 3D',mode:'orbit',pos:[SUITE_W/2-3.4,7.8,SUITE_D/2+4.3],target:[SUITE_W/2,1.05,SUITE_D/2],showCeiling:false},
 ];

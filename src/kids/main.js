@@ -74,7 +74,7 @@ const container = document.getElementById('viewport');
 loader.dispose?.();
 const gl = renderer.getContext();
 const mobile = matchMedia('(pointer: coarse)').matches;
-const budgets = mobile ? { smooth: 1450000, high: 2150000, ultra: 3200000 } : { smooth: 1950000, high: 3000000, ultra: 5700000 };
+const budgets = mobile ? { smooth: 1650000, high: 2450000, ultra: 3600000 } : { smooth: 2250000, high: 3800000, ultra: 6400000 };
 let quality = 'high';
 function renderScale(w, h) {
   return Math.min(Math.max(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.35 : 1), 2.25,
@@ -491,7 +491,7 @@ canvas.onpointermove = e => {
     zoom((before - span()) * 3);
   } else if (mode === 'orbit') {
     targetOrbitTheta -= dx * .005;
-    targetOrbitPhi = THREE.MathUtils.clamp(targetOrbitPhi - dy * .005, .18, 1.42);
+    targetOrbitPhi = THREE.MathUtils.clamp(targetOrbitPhi - dy * .005, .18, 1.18);
   } else {
     targetYaw -= dx * .0038;
     targetPitch = THREE.MathUtils.clamp(targetPitch - dy * .0038, -1.25, 1.25);
@@ -506,7 +506,7 @@ addEventListener('blur', () => { keys.clear(); touches.clear(); scrollSpeed = 0;
 
 function zoom(delta) {
   if (walking || transition || tourRunning) interrupt();
-  if (mode === 'orbit') targetOrbitRadius = THREE.MathUtils.clamp(targetOrbitRadius + delta * .012, 4.5, 22);
+  if (mode === 'orbit') targetOrbitRadius = THREE.MathUtils.clamp(targetOrbitRadius + delta * .012, 4.2, 18);
   else scrollSpeed = THREE.MathUtils.clamp(scrollSpeed - delta * .024, -4.5, 4.5);
   markDirty();
 }
@@ -669,8 +669,8 @@ function animate(now = performance.now()) {
     camera.projectionMatrix.elements[9] += framing * 36 / 1024;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     if (moving || (settleAt && !settle)) {
-      settleAt = now + 125;
-      renderMotion(quality);
+      settleAt = now + 50;
+      renderMotion(quality, mode === 'orbit');
     } else {
       if (pendingShadow) renderer.shadowMap.needsUpdate = true;
       pendingShadow = false;

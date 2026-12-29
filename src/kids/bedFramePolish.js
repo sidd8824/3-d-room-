@@ -457,13 +457,13 @@ export function buildBedFramePolish(suite, mats) {
   const bladeW = shoulderBackX - bladeFrontX;
   const bladeCX = (shoulderBackX + bladeFrontX) * 0.5;
   const bladeY0 = 0.022;                       // seats cleanly on plinth trim top plane
-  const bladeY1 = 1.108;                       // terminates neatly inside headboard top curve
+  const bladeY1 = 0.996;                       // terminates neatly inside headboard top curve
   const bladeH = bladeY1 - bladeY0;
   const bladeCY = (bladeY0 + bladeY1) * 0.5;
 
   const bladeGeo = new RoundedBoxGeometry(bladeW, bladeH, 0.0055, 2, 0.0014);
   const gasketGeo = new RoundedBoxGeometry(bladeW - 0.006, bladeH + 0.006, 0.004, 1, 0.0008);
-  const beadGeo = new RoundedBoxGeometry(0.036, 0.78, 0.0042, 2, 0.0016);
+  const beadGeo = new RoundedBoxGeometry(0.036, 0.69, 0.0042, 2, 0.0016);
   const capGeo = new RoundedBoxGeometry(0.036, 0.0045, 0.009, 2, 0.0016);
 
   const sides = [
@@ -488,10 +488,10 @@ export function buildBedFramePolish(suite, mats) {
     gasket.receiveShadow = true;
     group.add(gasket);
 
-    // Forward-wrapping brushed champagne-brass corner shoulder bead (Y = 0.300..1.080)
+    // Forward-wrapping brushed champagne-brass corner shoulder bead (Y = 0.300..0.990)
     const bead = new THREE.Mesh(beadGeo, champagneBrassMat);
     bead.name = `BedPolish_HeadboardShoulderBead_${s.label}`;
-    bead.position.set(BED.maxX - 0.015, 0.690, s.edgeZ + s.sign * 0.0008);
+    bead.position.set(BED.maxX - 0.015, 0.645, s.edgeZ + s.sign * 0.0008);
     bead.castShadow = false;
     bead.receiveShadow = true;
     group.add(bead);
@@ -499,7 +499,7 @@ export function buildBedFramePolish(suite, mats) {
     // Delicate top return cap sealing the shoulder bead into the headboard rail curve
     const cap = new THREE.Mesh(capGeo, champagneBrassMat);
     cap.name = `BedPolish_HeadboardShoulderCap_${s.label}`;
-    cap.position.set(BED.maxX - 0.015, 1.080, s.edgeZ - s.sign * 0.0018);
+    cap.position.set(BED.maxX - 0.015, 0.990, s.edgeZ - s.sign * 0.0018);
     cap.castShadow = false;
     cap.receiveShadow = true;
     group.add(cap);

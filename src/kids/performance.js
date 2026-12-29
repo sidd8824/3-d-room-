@@ -37,14 +37,21 @@ export function batchDecor(root) {
 }
 
 // Keep one reusable HDR buffer so movement never resizes the full composer.
-// The same photographic grade is applied to both paths.
+// Keep budgets high enough (especially in Dollhouse orbit mode) that moving
+// views stay crisp instead of turning into low-res blurry pixels on Retina displays.
 export function motionRenderer(renderer, scene, camera, grade, mobile) {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
   const size = new THREE.Vector2();
-  const budgets = mobile ? { smooth: 280000, high: 360000, ultra: 760000 }
-    : { smooth: 320000, high: 540000, ultra: 1350000 };
+  const budgets = mobile
+    ? { smooth: 560000, high: 1100000, ultra: 2100000 }
+    : { smooth: 920000, high: 1950000, ultra: 3600000 };
   // Keep tiny fittings available to raycasts and stills. Skip submitting
-  // their geometry during motion unless the camera is inspecting them.
+  // their geometry during interior motion unless the camera is inspecting them;
+  // in Dollhouse orbit keep all visible furniture details intact so nothing pops.
   const details = [];
   scene.updateMatrixWorld(true);
   scene.traverseVisible(mesh => {
@@ -56,18 +63,30 @@ export function motionRenderer(renderer, scene, camera, grade, mobile) {
   });
   const center = new THREE.Vector3();
   const hidden = [];
-  return quality => {
+  return (quality, orbit = false) => {
     renderer.getSize(size);
-    const scale = Math.min(1, Math.sqrt(budgets[quality] / (size.x * size.y)));
-    target.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)));
+    const pr = renderer.getPixelRatio();
+    const physW = Math.max(1, size.x * pr);
+    const physH = Math.max(1, size.y * pr);
+    const rawScale = Math.sqrt(budgets[quality] / (physW * physH));
+    // Clamp in physical pixels so Retina Dollhouse stays crisp (never 0.3x soup)
+    // without wasting fill-rate on massive 4K+ monitors during active drag.
+    const floor = orbit ? (mobile ? 0.55 : 0.62) : (mobile ? 0.48 : 0.52);
+    const maxPhys = orbit ? (mobile ? 1200000 : 2100000) : (mobile ? 1100000 : 1950000);
+    const scale = Math.min(1, Math.max(floor, rawScale), Math.sqrt(maxPhys / (physW * physH)));
+    const tw = Math.max(1, Math.round(physW * scale));
+    const th = Math.max(1, Math.round(physH * scale));
+    if (target.width !== tw || target.height !== th) target.setSize(tw, th);
     hidden.length = 0;
-    for (const item of details) {
-      const { mesh, radius } = item;
-      if (!mesh.visible) continue;
-      center.copy(item.center).applyMatrix4(mesh.matrixWorld);
-      if (center.distanceToSquared(camera.position) > Math.max(.55, radius * 26) ** 2) {
-        hidden.push(mesh);
-        mesh.visible = false;
+    if (!orbit) {
+      for (const item of details) {
+        const { mesh, radius } = item;
+        if (!mesh.visible) continue;
+        center.copy(item.center).applyMatrix4(mesh.matrixWorld);
+        if (center.distanceToSquared(camera.position) > Math.max(.55, radius * 26) ** 2) {
+          hidden.push(mesh);
+          mesh.visible = false;
+        }
       }
     }
     renderer.setRenderTarget(target);
