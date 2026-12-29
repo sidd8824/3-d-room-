@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loader } from '../textureLoader.js';
 import { oak as oakPBR, veneer as walnutPBR, boucle as bouclePBR, linen as linenPBR, wool as woolPBR, cotton as cottonPBR } from '../scans.js';
 import { plaster } from '../finishes.js';
+import walnutPhotoUrl from '../textures/walnut-wood.jpg';
 import radialColUrl from '../textures/radial-parquet-albedo.jpg';
 import radialNrmUrl from '../textures/radial-parquet-normal.jpg';
 import radialRghUrl from '../textures/radial-parquet-rough.jpg';
@@ -51,6 +52,7 @@ export async function createKidsMaterials(maxAniso = 8) {
     floorBounceMap,
     floorAoMap,
     southBounceMap,
+    walnutPhotoRaw,
   ] = await Promise.all([
     loader.loadAsync(kidsMarbleUrl),
     loader.loadAsync(kidsOakColUrl),
@@ -70,6 +72,7 @@ export async function createKidsMaterials(maxAniso = 8) {
     loader.loadAsync(floorBounceUrl),
     loader.loadAsync(floorAoUrl),
     loader.loadAsync(southBounceUrl),
+    loader.loadAsync(walnutPhotoUrl),
   ]);
 
   // Blender glTF exports top-left UV1 coordinates for wall & ceiling bakes
@@ -108,8 +111,9 @@ export async function createKidsMaterials(maxAniso = 8) {
   const ceilOakCol = repeatTex(kidsOakColRaw, 1.8, 2.2, true, maxAniso);
   const ceilOakNrm = repeatTex(kidsOakNrmRaw, 1.8, 2.2, false, maxAniso);
 
-  // Alternate floor & architectural walnut scans
-  const walnutCol = repeatTex(walnutPBR.map, 1.8, 1.8, true, maxAniso);
+  // Straight-grain quarter-sawn European dark walnut photo texture
+  walnutPhotoRaw.colorSpace = THREE.SRGBColorSpace;
+  const walnutCol = repeatTex(walnutPhotoRaw, 1.0, 1.0, true, maxAniso);
   const walnutNrm = repeatTex(walnutPBR.normalMap, 1.8, 1.8, false, maxAniso);
   const walnutRgh = repeatTex(walnutPBR.roughnessMap, 1.8, 1.8, false, maxAniso);
 
@@ -130,20 +134,16 @@ export async function createKidsMaterials(maxAniso = 8) {
   const linenNrm = repeatTex(linenPBR.normalMap, 3.2, 3.2, false, maxAniso);
   const linenRgh = repeatTex(linenPBR.roughnessMap, 3.2, 3.2, false, maxAniso);
 
-  // 1. PALE HONEY-BLOND EUROPEAN OAK FLOOR (with Cycles GI Bounce + Velvety Contact AO on UV1!)
+  // Floor & rugs use exact 14'7"x20'0" procedural contact AO from floorDetail.js + live N8AO
   const floorMat = new THREE.MeshStandardMaterial({
     map: blondOakCol,
     normalMap: blondOakNrm,
-    normalScale: new THREE.Vector2(0.38, 0.38),
+    normalScale: new THREE.Vector2(0.46, 0.46),
     roughnessMap: blondOakRgh,
-    roughness: 0.92,
+    roughness: 0.86,
     metalness: 0.0,
-    color: 0xf4eadc,
-    lightMap: floorBounceMap,
-    lightMapIntensity: 1.35,
-    aoMap: floorAoMap,
-    aoMapIntensity: 0.88,
-    envMapIntensity: 0.62,
+    color: 0xeeddca,
+    envMapIntensity: 0.68,
   });
 
   // 2. HERO SCULPTED TOPOGRAPHIC CONTOUR WALL (Rich warm architectural relief contrast + golden LED glow)
@@ -220,16 +220,16 @@ export async function createKidsMaterials(maxAniso = 8) {
     envMapIntensity: 0.75,
   });
 
-  // Warm refined architectural walnut (Archway & Alcove North fluted wall)
+  // Warm refined architectural walnut — straight-grain quarter-sawn European dark walnut
   const walnutMat = new THREE.MeshStandardMaterial({
     map: walnutCol,
     normalMap: walnutNrm,
-    normalScale: new THREE.Vector2(0.38, 0.38),
+    normalScale: new THREE.Vector2(0.34, 0.34),
     roughnessMap: walnutRgh,
-    roughness: 0.76,
-    metalness: 0.03,
+    roughness: 0.62,
+    metalness: 0.02,
     color: 0xc29e7d,
-    envMapIntensity: 0.62,
+    envMapIntensity: 0.72,
   });
 
   // 3. TWIN-RING SCULPTURAL CEILING & ALCOVE S-RIBBONS (64 spp Cycles Cove & AO on UV1)
@@ -469,14 +469,14 @@ export async function createKidsMaterials(maxAniso = 8) {
   const oliveDrapeMat = new THREE.MeshPhysicalMaterial({
     map: woolCol,
     normalMap: woolNrm,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.32, 0.32),
     roughnessMap: woolRgh,
-    color: 0x454e42,
-    roughness: 0.94,
-    sheen: 0.42,
-    sheenRoughness: 0.76,
-    sheenColor: new THREE.Color(0x6d7868),
-    envMapIntensity: 0.52,
+    color: 0x3e473c,
+    roughness: 0.99,
+    sheen: 0.22,
+    sheenRoughness: 0.88,
+    sheenColor: new THREE.Color(0x5d6759),
+    envMapIntensity: 0.30,
     side: THREE.DoubleSide,
   });
 
@@ -531,21 +531,17 @@ export async function createKidsMaterials(maxAniso = 8) {
     side: THREE.DoubleSide,
   });
 
-  // Hand-loomed slate-taupe wool rug (with Cycles GI Bounce + Floor Contact AO on UV1!)
+  // Hand-knotted charcoal-taupe wool-and-silk luxury rug
   const rugMat = new THREE.MeshPhysicalMaterial({
     map: rugTex,
     normalMap: rugNrmTex,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughness: 0.96,
-    color: 0xb7bab9,
-    sheen: 0.24,
-    sheenRoughness: 0.88,
-    sheenColor: new THREE.Color(0xeae6e0),
-    lightMap: floorBounceMap,
-    lightMapIntensity: 1.35,
-    aoMap: floorAoMap,
-    aoMapIntensity: 0.88,
-    envMapIntensity: 0.36,
+    normalScale: new THREE.Vector2(0.82, 0.82),
+    roughness: 0.98,
+    color: 0xd9d5ce,
+    sheen: 0.44,
+    sheenRoughness: 0.74,
+    sheenColor: new THREE.Color(0xe6e0d6),
+    envMapIntensity: 0.38,
   });
 
   const booksMat = new THREE.MeshStandardMaterial({
@@ -697,12 +693,8 @@ export async function createKidsMaterials(maxAniso = 8) {
       }
     },
     setDaylight(factor) {
-      cityBackdropMat.color.setScalar(Math.max(0.035, factor * 2.8));
-      sheerDrapeMat.emissiveIntensity = 0.65 * factor;
-      floorMat.lightMapIntensity = 0.28 * factor;
-      rugMat.lightMapIntensity = 0.28 * factor;
-      southWallMat.lightMapIntensity = 1.25 * factor;
-      southMarbleMat.lightMapIntensity = 1.15 * factor;
+      cityBackdropMat.color.setScalar(Math.max(0.035, factor * 1.18));
+      sheerDrapeMat.emissiveIntensity = 0.52 * factor;
     },
   };
 }

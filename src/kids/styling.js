@@ -1,3 +1,4 @@
+import { BED, NIGHTSTANDS } from './layout.js';
 import * as THREE from 'three';
 
 // Blender exports the two bedsides and all the planters batched by finish.
@@ -57,22 +58,26 @@ export function dressFurniture(root, bedding) {
   });
 }
 
-// Warm reflected light below the recessed cornice. Use the actual trim circuit
-// as the light source so the gradient follows the selected mood and LED tone.
-export function grazeWood(mesh, led) {
-  const mat = mesh.material = mesh.material.clone();
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.cornice = { value: led.color };
-    shader.vertexShader = 'varying vec3 vRoom;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vRoom = (modelMatrix * vec4(position, 1.)).xyz;');
-    shader.fragmentShader = 'varying vec3 vRoom; uniform vec3 cornice;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float gap = max(0., 3.15 - vRoom.y);
-      float edge = min(abs(vRoom.x - 0.04), abs(vRoom.x - 5.56));
-      float strip = exp(-gap * 10.) + 0.29 * exp(-gap * 3.6) + 0.5 * exp(-edge * 9.);
-      float grain = 0.93 + 0.07 * sin(vRoom.x * 325.0);
-      outgoingLight = grain * (outgoingLight * 0.68 + cornice * vec3(.56,.39,.23) * strip);
-      #include <opaque_fragment>`);
-  };
+// The Blender bed faces +X. Rotate the assembled bed and cloth as one,
+// fitting the two tables separately because the source bays differ in width.
+export function fitBed(root) {
+  const sx = (BED.maxX-BED.minX)/2.52;
+  const sz = (BED.maxZ-BED.minZ)/(2.20*.92);
+  root.rotation.y = Math.PI;
+  root.scale.set(sx,1,sz);
+  root.position.set(BED.maxX+.15*sx,0,BED.centerZ+6.35*sz);
+  root.traverse(o => {
+    if (!/^(Lamp_|Nightstand_)/.test(o.name)) return;
+    const g = o.geometry, p = g.attributes.position;
+    for (let i=0; i<p.count; i++) {
+      const z = p.getZ(i), near = z > 6;
+      const n = NIGHTSTANDS[near ? 0 : 1];
+      const target = (n.minZ+n.maxZ)/2 - (z-(near?7.71:4.66))*(n.maxZ-n.minZ)/(near ? .67 : .98);
+      p.setZ(i,(root.position.z-target)/sz);
+    }
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+  });
 }
 
 // Local contact falloff for large soft sources that the solar shadow map
@@ -89,42 +94,27 @@ function surfaceLight(material, body) {
 
 export function shadeFurnishings(mats, root) {
   const floor = `
-    vec2 offset = max(abs(vRoom.xz - vec2(1.41,6.35)) - vec2(1.12,.88), vec2(0.));
-    float d = max(0.,length(offset)-.12);
-    float bed = .34 + .66 * smoothstep(.0,.27,d);
-    float jamb = 1. - smoothstep(7.12,8.48,vRoom.z + (5.6-vRoom.x)*.065);
-    float shade = .33 + .67 * jamb;
-    // Soft shadows where the ceramic pots meet the boards.
-    float fig = length(vRoom.xz - vec2(4.18,4.81));
-    float palm = length(vRoom.xz - vec2(4.29,5.34));
-    shade *= .26 + .74 * smoothstep(.10,.31,min(fig,palm));
-    outgoingLight *= shade * bed;
+    vec2 offset = max(abs(vRoom.xz - vec2(3.37,2.44)) - vec2(.83,.72), vec2(0.));
+    float bed = .30 + .70 * smoothstep(.08,.40,length(offset));
+    outgoingLight *= bed * (1. - .44 * smoothstep(3.6,5.8,vRoom.z));
   `;
   for (const mat of [mats.floorMat, mats.rugMat]) surfaceLight(mat, floor);
   surfaceLight(mats.mattressMat, `
-    vec2 distanceToPillow = max(abs(vRoom.xz - vec2(.80,6.44)) - vec2(.32,.69), vec2(0.));
+    vec2 distanceToPillow = max(abs(vRoom.xz - vec2(3.84,2.36)) - vec2(.25,.59), vec2(0.));
     outgoingLight *= .27 + .73 * smoothstep(.01,.19,length(distanceToPillow));
   `);
   const plinth = root.getObjectByName('Bed_Plinth');
   plinth.material = plinth.material.clone();
   surfaceLight(plinth.material, `
     float bounce = smoothstep(.01,.39,vRoom.y);
-    float side = smoothstep(2.4,2.68,vRoom.x);
+    float side = 1. - smoothstep(2.40,2.66,vRoom.x);
     outgoingLight *= (.26 + .47 * bounce + .52 * side);
   `);
   surfaceLight(mats.lampCeramicMat, `
     outgoingLight *= vec3(.15,.14,.13);
   `);
-  surfaceLight(mats.nightstandLacquerMat, `
-    if (vRoom.z > 7.2 && vRoom.x < .62) {
-      float face = smoothstep(.503,.52,vRoom.y);
-      float pool = 1. - smoothstep(.04,.18,length(vRoom.xz - vec2(.308,7.63)));
-      float panel = smoothstep(7.57,7.91,vRoom.z);
-      outgoingLight *= mix(.43 - .35 * panel, 1. - .79 * pool, face);
-    }
-  `);
   surfaceLight(mats.sheerDrapeMat, `
-    float fold = smoothstep(5.39,5.52,vRoom.x);
+    float fold = 1. - smoothstep(.08,.21,vRoom.z);
     float lintel = smoothstep(1.94,3.10,vRoom.y);
     float hem = 1. - smoothstep(.01,.18,vRoom.y);
     diffuseColor.a = clamp(.13 + .44 * fold + .53 * lintel + .14 * hem,.15,.92);

@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { constrain, clearWalk, approachKids } from '../src/kids/navigation.js';
 import { buildKidsWardrobes } from '../src/kids/wardrobes.js';
-import { ARCH_ZC, SUITE_W, SUITE_D, EYE_H } from '../src/kids/layout.js';
+import { BED, WARDROBE, ENTRY, SUITE_W, SUITE_D, EYE_H } from '../src/kids/layout.js';
 
-// 1. Archway walk-through transit works cleanly along X=2.85
-assert.ok(clearWalk({ x: 2.85, z: 4.5 }, { x: 2.85, z: 2.5 }), 'Should walk straight through rounded archway');
-// Archway left wing blocks transit
-assert.equal(clearWalk({ x: 0.9, z: 4.5 }, { x: 0.9, z: 2.5 }), false, 'Arch left wing must block walk');
-// Bed blocks walk when not overSeats
-const bedTest = { x: 1.4, z: 6.35 };
-constrain(bedTest, { x: 3.5, z: 6.35 }, false);
-assert.ok(bedTest.x >= 2.75, 'Bed front edge must block walk');
+assert.equal(SUITE_W, 175 * .0254);
+assert.equal(SUITE_D, 240 * .0254);
+assert(ENTRY.left > WARDROBE.maxX && ENTRY.hinge < SUITE_W);
+assert(clearWalk({ x: 3.65, z: 5.67 }, { x: 3.65, z: 4.2 }));
+assert(!clearWalk({x:1.2,z:4.4},{x:1.2,z:5.6}));
+const bedTest = {x:3.6,z:BED.centerZ};
+constrain(bedTest,{x:1.6,z:BED.centerZ});
+assert(bedTest.x < BED.minX);
 // Explicit approach stops safely off walls
 const wallHit = approachKids(new THREE.Vector3(2.8, EYE_H, 5.0), new THREE.Vector3(2.8, 1.5, SUITE_D - 0.05), EYE_H);
 assert.ok(wallHit && wallHit.end.z < SUITE_D - 0.35);
@@ -40,14 +40,14 @@ assert.ok(w.cases[0].drawers[1].position.z > 0.2, 'Drawer should slide open');
 w.close();
 for (let i = 0; i < 40; i++) w.update(0.05);
 assert.ok(Math.abs(w.cases[0].doors[0].rotation.y) < 0.05, 'Door should close cleanly');
-console.log('Kids Suite navigation bounds, archway transit, and 3-bay interactive wardrobes passed');
+console.log('Kids Suite navigation bounds, D1 clearance, and 3-bay interactive wardrobes passed');
 
 // Imported geometry and procedural cloth must stay aligned in both builds.
 const { readFile } = await import('node:fs/promises');
 const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
 const { refineRelief } = await import('../src/kids/relief.js');
 const { refineCeiling } = await import('../src/kids/ceilingDetail.js');
-const { dressFurniture } = await import('../src/kids/styling.js');
+const { dressFurniture, fitBed } = await import('../src/kids/styling.js');
 const { addKidsBedding } = await import('../src/kids/bedding.js');
 async function loadRoomPart(name) {
   const bytes = await readFile(new URL('../src/kids/assets/kids-' + name + '.glb', import.meta.url));
@@ -58,8 +58,10 @@ const ceiling = await loadRoomPart('ceiling');
 const furniture = await loadRoomPart('furniture');
 refineRelief(wall, mats);
 refineCeiling(ceiling, mats);
-const bedding = addKidsBedding(parent, mats);
+const bedding = addKidsBedding(furniture, mats);
 dressFurniture(furniture, bedding);
+fitBed(furniture);
+furniture.updateMatrixWorld(true);
 for (const part of [wall, ceiling, furniture, bedding]) {
   part.traverse(mesh => {
     if (!mesh.isMesh) return;
@@ -71,9 +73,40 @@ for (const part of [wall, ceiling, furniture, bedding]) {
 const box = mesh => new THREE.Box3().setFromObject(mesh);
 const bed = box(furniture.getObjectByName('Bed_Plinth'));
 const linens = box(bedding);
+for (const axis of ['x','z']) for (const edge of ['min','max']) {
+  assert(Math.abs(bed[edge][axis]-BED[edge+axis.toUpperCase()])<.012);
+}
+const cabinet = box(w.root);
+assert(Math.abs(cabinet.max.x-WARDROBE.maxX)<.025);
+assert(Math.abs(cabinet.min.z-WARDROBE.minZ)<.07);
 assert(linens.min.z > bed.min.z && linens.max.z < bed.max.z, 'Cloth overhang exceeds the bed frame');
 const innerRing = box(ceiling.getObjectByName('KidsCeil_InnerMetalRim'));
 const outerRing = box(ceiling.getObjectByName('KidsCeil_OuterMetalRim'));
 assert(innerRing.min.x > outerRing.min.x && innerRing.max.x < outerRing.max.x);
 assert(innerRing.min.z > outerRing.min.z && innerRing.max.z < outerRing.max.z);
 console.log('Kids room relief, nested ceiling rings and bedding geometry passed');
+
+// Every preset must be able to reach the window, wardrobe aisle and lobby entrance.
+const { walkRoute } = await import('../src/kids/navigation.js');
+const { KIDS_VIEWS } = await import('../src/kids/layout.js');
+const { walkAnimation } = await import('../src/kids/explore.js');
+for (const view of KIDS_VIEWS.filter(v => v.mode === 'walk')) {
+  const start = new THREE.Vector3(...view.pos);
+  assert(clearWalk(start,start),view.id);
+  for (const end of [new THREE.Vector3(1.12, EYE_H, 4.73), new THREE.Vector3(2.8, EYE_H, 1.02),
+    new THREE.Vector3(3.74, EYE_H, 5.58)]) {
+    const path = walkRoute(start, end);
+    assert(path?.length, view.id);
+    let prev = start;
+    for (const next of path) {
+      assert(clearWalk(prev, next), view.id);
+      prev = next;
+    }
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.copy(start);
+    const move = walkAnimation(camera, { path, end });
+    for (let i = 0; i < 500 && !move(.02); i++);
+    assert(camera.position.distanceTo(end) < 1e-5, view.id);
+  }
+}
+console.log('27 routes from camera presets to wardrobe, window and D1 passed');

@@ -12,7 +12,13 @@ const io = new NodeIO().registerExtensions([KHRDracoMeshCompression]).registerDe
   'draco3d.encoder': await draco.createEncoderModule(),
 });
 
-for (const name of ['kids-feature-wall.glb', 'kids-ceiling.glb', 'kids-furniture.glb', 'kids-drapes.glb']) {
+for (const name of [
+  'kids-feature-wall.glb',
+  'kids-ceiling.glb',
+  'kids-furniture.glb',
+  'kids-drapes.glb',
+  'kids-study-assets.glb',
+]) {
   const doc = await io.read(path.join(assets, name));
   doc.createExtension(KHRDracoMeshCompression).setRequired(true).setEncoderOptions({
     encodeSpeed: 4,

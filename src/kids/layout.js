@@ -1,73 +1,40 @@
-// Single source of truth for Room 2 — Kids' Sculptural Suite CAD dimensions,
-// zone coordinates, architectural openings, and camera presets (meters).
-// Coordinate system: +X East, +Y Up, +Z South (-Z North).
-
-export const SUITE_W = 5.60;
-export const SUITE_D = 9.20;
+// Plan coordinates in metres, origin at the upper left, +Z toward Dining & Lobby.
+// Only the interior span is dimensioned. Fit symbols to the drawing's clear
+// rectangle (205,159)–(553,651), independently of the red highlight thickness.
+export const SUITE_W = 175 * .0254;
+export const SUITE_D = 240 * .0254;
 export const CEIL_H = 3.30;
 export const EYE_H = 1.48;
-
-export const ARCH_Z0 = 3.38;
-export const ARCH_Z1 = 3.62;
-export const ARCH_ZC = (ARCH_Z0 + ARCH_Z1) * 0.5;
-export const ARCH_X0 = 0.84;
-export const ARCH_X1 = 4.35;
-export const ARCH_TOP_Y = 3.08;
-export const ARCH_RADIUS = 0.68;
-
-export const BED = {
-  centerZ: 6.35,
-  headboardX: 0.16,
-  minX: 0.14,
-  maxX: 2.66,
-  minZ: 5.26,
-  maxZ: 7.44,
-  seatY: 0.44,
-};
-
-export const NIGHTSTANDS = {
-  south: { minX: 0.02, maxX: 0.58, centerZ: 7.71, width: 0.67, depth: 0.54, minY: 0.22, maxY: 0.54 },
-  north: { minX: 0.02, maxX: 0.58, centerZ: 4.72, width: 0.92, depth: 0.54, minY: 0.22, maxY: 0.54 },
-};
-
-export const RUG = {
-  minX: 0.22,
-  maxX: 3.26,
-  minZ: 4.55,
-  maxZ: 7.49,
-};
-
-export const WINDOWS = {
-  main: { x: SUITE_W, z0: 3.95, z1: 8.75, y0: 0.04, y1: 3.22 },
-  alcove: { x: SUITE_W, z0: 0.35, z1: 3.10, y0: 0.04, y1: 3.22 },
-};
-
-export const SOUTH_WALL = {
-  z: SUITE_D,
-  mediaCenterX: 2.30,
-  doorCenterX: 4.72,
-  doorWidth: 0.95,
-  doorHeight: 2.38,
-};
-
-export const ALCOVE = {
-  wardrobe: { minX: 0.00, maxX: 0.60, minZ: 0.28, maxZ: 3.12 },
-  desk: { minX: 1.65, maxX: 3.65, minZ: 0.04, maxZ: 0.54, topY: 0.72 },
-  mirror: { x: 2.60, y: 1.42, z: 0.06, radius: 0.56 },
-  pouf: { x: 1.92, z: 1.95, radius: 0.45, height: 0.44 },
-  armchair: { x: 3.55, z: 1.55 },
-  coffeeTable: { x: 2.75, z: 2.08 },
-};
-
+const x = px => (px - 205) * SUITE_W / 348;
+const z = py => (py - 159) * SUITE_D / 492;
+export const BED = { minX:x(394), maxX:x(544), minZ:z(287), maxZ:z(425), centerZ:z(356) };
+export const RUG = { minX:x(321), maxX:x(460), minZ:z(252), maxZ:z(459) };
+export const NIGHTSTANDS = [229,428].map(y => ({minX:x(508), maxX:x(544), minZ:z(y), maxZ:z(y+46)}));
+export const WARDROBE = { minX:0, maxX:x(437), minZ:z(602), maxZ:SUITE_D };
+export const ENTRY = { left:x(464), hinge:x(538), width:x(538)-x(464), height:2.40 };
+export const WINDOW = {left:x(266),right:x(464)};
+export const STUDY_DESKS = [1.360, 2.680, 4.000].map((centerZ, i) => ({
+  index: i,
+  centerZ,
+  minX: 0.042,
+  maxX: 0.622,
+  minZ: centerZ - 0.570,
+  maxZ: centerZ + 0.570,
+  topY: 0.760,
+}));
+export const MAP = {x:20, z:16, width:140, depth:140*SUITE_D/SUITE_W};
+const view = (id,name,pos,target) => ({id,name,pos,target,mode:'walk',showCeiling:true});
 export const KIDS_VIEWS = [
-  { id: 'hero', name: 'Hero Overview', mode: 'walk', pos: [1.83, 1.48, 9.04], target: [1.83, 1.48, 4.10], showCeiling: true },
-  { id: 'feature_wall', name: 'Contour Wall', mode: 'walk', pos: [4.38, 1.48, 6.45], target: [0.16, 1.55, 6.28], showCeiling: true },
-  { id: 'ceiling', name: 'Twin-Ring Ceiling', mode: 'walk', pos: [3.65, 1.15, 8.55], target: [2.52, 3.12, 5.75], showCeiling: true },
-  { id: 'archway', name: 'Rounded Archway', mode: 'walk', pos: [2.95, 1.48, 6.18], target: [2.85, 1.50, 1.15], showCeiling: true },
-  { id: 'alcove_lounge', name: 'Lounge & Study', mode: 'walk', pos: [4.45, 1.44, 3.05], target: [2.55, 1.38, 0.35], showCeiling: true },
-  { id: 'wardrobes', name: 'Kids Wardrobes', mode: 'walk', pos: [2.95, 1.46, 1.85], target: [0.25, 1.38, 1.72], showCeiling: true },
-  { id: 'window', name: 'Window & Drapes', mode: 'walk', pos: [1.45, 1.48, 7.65], target: [5.52, 1.42, 6.20], showCeiling: true },
-  { id: 'media_wall', name: 'Media & Entry', mode: 'walk', pos: [2.75, 1.48, 4.15], target: [2.95, 1.38, 9.15], showCeiling: true },
-  { id: 'bed_detail', name: 'Bed & Nightstand', mode: 'walk', pos: [2.85, 1.08, 8.58], target: [0.65, 0.62, 6.90], showCeiling: true },
-  { id: 'dollhouse', name: 'Dollhouse 3D', mode: 'orbit', pos: [11.6, 10.6, 12.6], target: [2.80, 0.85, 4.60], showCeiling: false },
+  view('hero','Bedroom from entry',[1.20,1.46,4.91],[2.98,1.44,2.37]),
+  view('feature_wall','Contour Wall',[1.24,1.46,2.47],[4.28,1.53,2.45]),
+  view('ceiling','Twin-Ring Ceiling',[1.23,1.1,4.69],[2.78,3.14,2.3]),
+  view('entry','D1 · Lobby Entry',[2.4,1.47,3.64],[3.73,1.25,6.09]),
+  view('overview','Bedroom from window',[1.24,1.53,.72],[2.84,1.26,3.53]),
+  view('wardrobes','Wardrobes',[1.51,1.46,3.61],[1.51,1.38,5.7]),
+  view('window','Window & Drapes',[1.88,1.48,3.16],[2.05,1.42,0]),
+  view('study_wall',"3 Kids' Study Wall",[2.24,1.44,4.58],[0.22,1.22,2.32]),
+  view('study_frontal','Study Wall Elevation',[2.16,1.38,2.68],[0.05,1.24,2.68]),
+  view('study_detail','Study Desk Close-Up',[1.56,1.18,2.02],[0.26,0.88,1.42]),
+  view('bed_detail','Bed & Nightstand',[2.18,1.13,4.18],[3.91,.75,3.05]),
+  {id:'dollhouse',name:'Dollhouse 3D',mode:'orbit',pos:[SUITE_W/2-1.8,9.8,SUITE_D/2+4.8],target:[SUITE_W/2,.95,SUITE_D/2-.15],showCeiling:false},
 ];

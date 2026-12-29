@@ -95,7 +95,7 @@
     color: #e8c064; margin-bottom: 7px; font-weight: 600;
   }
   .panel-close { appearance: none; border: none; background: none; color: #cfc6b8; font-size: 16px; cursor: pointer; }
-  #minimap-svg { width: 100%; height: auto; display: block; background: rgba(255,255,255,0.03); }
+  #minimap-svg { cursor: crosshair; width: 100%; height: auto; display: block; background: rgba(255,255,255,0.03); }
   .map-pin { cursor: pointer; }
   .map-lbl { font-size: 7px; fill: #e6dfd5; pointer-events: none; font-weight: 600; }
 
@@ -153,6 +153,15 @@
   .help-row strong { display: block; color: #fff; }
   .hidden { display: none !important; }
   @media (max-width: 640px) { #scene-badge { display: none; } .tb-btn { width: min(40px, calc((100vw - 60px) / 9)); height: 40px; font-size: 14px; } }
+  #walk-hint { position:fixed; bottom:72px; left:50%; transform:translateX(-50%); pointer-events:none; padding:8px 14px; background:#17110ddd; color:#ffebc4; font-size:12px; white-space:nowrap; border-radius:16px; }
+  @media (any-pointer:coarse) { #walk-hint { top:60px; bottom:auto; } }
+  #viewport canvas { cursor: crosshair; }
+  #viewport canvas:active { cursor: grabbing; }
+  #walk-stick { display:none; position:fixed; left:18px; bottom:78px; z-index:16; width:96px; height:96px; border-radius:50%; border:1px solid #ffe4af90; background:#21191270; touch-action:none; }
+  #walk-stick span { width:38px; height:38px; border-radius:50%; background:#ffe4afcc; box-shadow:0 2px 8px #0005; }
+  @media (any-pointer:coarse) { #walk-stick:not([hidden]) { display:grid; place-items:center; } }
+  #tour-banner { bottom:74px; text-align:center; pointer-events:none; }
+  @media(max-width:640px) { #storage { bottom:180px; width:max-content; max-width:95vw; } }
 </style>
 </head>
 <body>
@@ -172,6 +181,8 @@
     window.addEventListener('unhandledrejection', loadFailed);
   </script>
   <div id="viewport"></div>
+  <div id="walk-hint" hidden></div>
+  <div id="walk-stick" aria-label="Drag to walk"><span></span></div>
 
   <div id="top-left">
     <a class="hub-back" href="__HUB_URL__">&larr; All Rooms</a>
@@ -187,27 +198,37 @@
 
   <aside id="minimap-panel" class="hidden" aria-label="CAD Floor Plan">
     <div class="panel-hdr">
-      <span>Kids' Suite Plan</span>
+      <span>Tap the plan to walk</span>
       <button class="panel-close" id="minimap-close">&times;</button>
     </div>
-    <svg id="minimap-svg" viewBox="0 0 180 280">
-      <rect x="20" y="16" width="140" height="248" fill="#231e19" stroke="#a69580" stroke-width="1.5"/>
-      <!-- East windows -->
-      <line x1="160" y1="25" x2="160" y2="100" stroke="#6cc8ff" stroke-width="3"/>
-      <line x1="160" y1="122" x2="160" y2="252" stroke="#6cc8ff" stroke-width="3"/>
-      <!-- Archway divider -->
-      <line x1="20" y1="110" x2="41" y2="110" stroke="#a69580" stroke-width="2"/>
-      <line x1="129" y1="110" x2="160" y2="110" stroke="#a69580" stroke-width="2"/>
-      <!-- Wardrobes -->
-      <rect x="20" y="24" width="15" height="76" fill="#4f3724" stroke="#8f7254"/>
-      <!-- Contour Wall highlight -->
-      <line x1="22" y1="120" x2="22" y2="258" stroke="#ffba52" stroke-width="3"/>
-      <!-- Bed -->
-      <g class="map-pin" data-view="bed_detail"><rect x="24" y="156" width="62" height="58" rx="6" fill="#cfc3b0" stroke="#f0e4d2"/></g>
-      <!-- Ceiling twin rings dashed -->
-      <ellipse cx="63" cy="198" rx="27" ry="25" fill="none" stroke="rgba(232,192,100,0.4)" stroke-dasharray="3 2"/>
-      <g class="map-pin" data-view="alcove_lounge"><circle cx="90" cy="60" r="4.5" fill="#e8c064"/><text class="map-lbl" x="56" y="48">LOUNGE &amp; STUDY</text></g>
-      <g class="map-pin" data-view="hero"><circle cx="66" cy="256" r="4.5" fill="#e8c064"/><text class="map-lbl" x="62" y="244">BEDROOM</text></g>
+    <svg id="minimap-svg" viewBox="0 0 180 236">
+      <rect x="20" y="16" width="140" height="192" fill="#231e19" stroke="#a69580" stroke-width="1.5"/>
+      <line x1="44.5" y1="16" x2="124" y2="16" stroke="#96cde3" stroke-width="3"/>
+      <rect x="66.7" y="52.3" width="56" height="81" fill="#483f35"/>
+      <g class="map-pin" data-view="bed_detail">
+        <rect x="96" y="66" width="60.4" height="54" rx="3" fill="#cfc3b0"/>
+        <path stroke="#76695b" d="M143 68v50m0-25h12"/>
+        <path fill="#af9871" d="M142 43h14v18h-14zM142 121h14v18h-14z"/>
+      </g>
+      <g class="map-pin" data-view="study_wall">
+        <rect x="21.3" y="40.9" width="18.3" height="35.9" rx="1.5" fill="#7c5b40" stroke="#e2c28b" stroke-width="0.9"/>
+        <circle cx="42.7" cy="54.4" r="5.5" fill="#d8cab6" stroke="#c8a86d" stroke-width="0.8"/>
+        <rect x="21.3" y="82.5" width="18.3" height="35.9" rx="1.5" fill="#7c5b40" stroke="#e2c28b" stroke-width="0.9"/>
+        <circle cx="43.6" cy="96.0" r="5.5" fill="#6d7a68" stroke="#c8a86d" stroke-width="0.8"/>
+        <rect x="21.3" y="124.0" width="18.3" height="35.9" rx="1.5" fill="#7c5b40" stroke="#e2c28b" stroke-width="0.9"/>
+        <circle cx="42.4" cy="137.6" r="5.5" fill="#9a8c7e" stroke="#c8a86d" stroke-width="0.8"/>
+        <text x="23" y="36.5" class="map-lbl">3 STUDY DESKS</text>
+      </g>
+      <g class="map-pin" data-view="wardrobes">
+        <rect x="20" y="189" width="93.3" height="19" fill="#674b35"/>
+        <text x="28" y="201" class="map-lbl">WARDROBES</text>
+      </g>
+      <g class="map-pin" data-view="entry">
+        <path d="M124 208h30" stroke="#231e19" stroke-width="3"/>
+        <path d="M154 208v-30 A30 30 0 0 0 124 208" fill="none" stroke="#f1d398"/>
+        <text x="131" y="218" class="map-lbl">D1</text>
+      </g>
+      <text x="90" y="161" text-anchor="middle" class="map-lbl">14′7″ × 20′0″</text>
       <polygon id="map-cam-cone" points="118,240 100,218 122,218" fill="rgba(232,192,100,0.34)"/>
       <circle id="map-cam-dot" cx="118" cy="240" r="4" fill="#ff5454" stroke="#fff" stroke-width="1.3"/>
     </svg>
@@ -241,7 +262,7 @@
         <button class="swatch-btn active" data-circuit="ceiling"><span class="led"></span>Ceiling Rings</button>
         <button class="swatch-btn active" data-circuit="relief"><span class="led"></span>Contour Wall</button>
         <button class="swatch-btn active" data-circuit="lamps"><span class="led"></span>Bedside Lamps</button>
-        <button class="swatch-btn active" data-circuit="alcove"><span class="led"></span>Alcove Ribbons</button>
+        <button class="swatch-btn active" data-circuit="alcove"><span class="led"></span>Wardrobe Lighting</button>
       </div>
     </div>
     <div class="cg">
@@ -259,6 +280,21 @@
         <button class="swatch-btn" data-floor="parquet"><span class="dot" style="background:#6f4324"></span>Radial Parquet</button>
         <button class="swatch-btn" data-floor="walnut"><span class="dot" style="background:#7a5436"></span>Walnut</button>
         <button class="swatch-btn" data-floor="marble"><span class="dot" style="background:#ece3d5"></span>Calacatta</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Window Drapes</div>
+      <div class="swatch-grid tri">
+        <button class="swatch-btn active" data-curtain="open">Open</button>
+        <button class="swatch-btn" data-curtain="semi">Half</button>
+        <button class="swatch-btn" data-curtain="closed">Closed</button>
+      </div>
+    </div>
+    <div class="cg">
+      <div class="cg-label">Room Actions</div>
+      <div class="swatch-grid">
+        <button class="swatch-btn active" id="btn-study-lamps"><span class="led"></span>Study Lamps</button>
+        <button class="swatch-btn" id="btn-door-d1">Toggle D1</button>
       </div>
     </div>
     <div class="cg">
@@ -315,12 +351,16 @@
       <div class="help-title">KIDS' SCULPTURAL SUITE · CONTROLS</div>
       <div class="help-cols">
         <div class="help-col">
+          <div class="help-row"><strong>Click or tap</strong>Walk to the floor, inspect an object or enter from Dollhouse</div>
+          <div class="help-row"><strong>Touch</strong>Move with the left stick and drag to look. Pinch or scroll to move closer.</div>
           <div class="help-row"><strong>Drag</strong>Look around or orbit Dollhouse 3D</div>
-          <div class="help-row"><strong>WASD / Arrows</strong>Walk freely through the bedroom &amp; study archway</div>
+          <div class="help-row"><strong>WASD / Arrows</strong>Walk around the bedroom. Tap D1 to open the entry door.</div>
         </div>
         <div class="help-col">
-          <div class="help-row"><strong>Wardrobes</strong>Tap any wardrobe door in the alcove, then tap drawers to slide open</div>
-          <div class="help-row"><strong>TV</strong>Tap the 55" screen on the south wall to power on artwork</div>
+          <div class="help-row"><strong>Wardrobes</strong>Tap any wardrobe door beside D1, then tap drawers to slide open</div>
+          <div class="help-row"><strong>Bedside lamps</strong>Tap either lamp to switch both lights.</div>
+          <div class="help-row"><strong>1–9 / 0 / Home</strong>Camera views, Dollhouse and original photo angle</div>
+          <div class="help-row"><strong>Study Desks</strong>Tap any of the 3 study desks' drawers to slide open, or tap a desk lamp to switch study lighting</div>
         </div>
       </div>
     </div>

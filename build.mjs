@@ -21,14 +21,21 @@ const compressed = gzipSync(fs.readFileSync(path.join(packedDir, 'architecture.g
 
 const kidsAssets = path.join(root, 'src/kids/assets');
 const kidsPackedDir = path.join(kidsAssets, 'packed');
+const kidsGlbNames = [
+  'kids-feature-wall.glb',
+  'kids-ceiling.glb',
+  'kids-furniture.glb',
+  'kids-drapes.glb',
+  'kids-study-assets.glb',
+];
 const kidsRawGlbs = Object.fromEntries(
-  ['kids-feature-wall.glb', 'kids-ceiling.glb', 'kids-furniture.glb', 'kids-drapes.glb'].map((n) => [
+  kidsGlbNames.map((n) => [
     n,
     gzipSync(fs.readFileSync(path.join(kidsAssets, n)), { level: 9 }),
   ])
 );
 const kidsDracoGlbs = Object.fromEntries(
-  ['kids-feature-wall.glb', 'kids-ceiling.glb', 'kids-furniture.glb', 'kids-drapes.glb'].map((n) => [
+  kidsGlbNames.map((n) => [
     n,
     fs.readFileSync(path.join(kidsPackedDir, n)),
   ])
@@ -97,7 +104,7 @@ function bundleRoom({ entryPoint, hosted, publicPath, decoderPath }) {
             contents: packedFittings,
             loader: hosted ? 'file' : 'binary',
           }));
-          build.onLoad({ filter: /kids-(?:feature-wall|ceiling|furniture|drapes)[.]glb$/ }, ({ path: p }) => {
+          build.onLoad({ filter: /kids-(?:feature-wall|ceiling|furniture|drapes|study-assets)[.]glb$/ }, ({ path: p }) => {
             const name = path.basename(p);
             return {
               contents: hosted ? kidsDracoGlbs[name] : kidsRawGlbs[name],

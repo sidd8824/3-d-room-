@@ -47,16 +47,17 @@ for (const file of ['draco_decoder.wasm', 'draco_wasm_wrapper.js', 'draco_decode
   assert(read('public/' + decoder + file).length > 0);
 }
 
-// 3. Verify Kids' Sculptural Suite standalone + hosted bundle (4 Draco GLBs + Cycles bakes)
+// 3. Verify Kids' Sculptural Suite standalone + hosted bundle (5 Draco GLBs + Cycles bakes)
 const kidsOffline = read('kids-room.html').toString();
 const kidsWeb = read('public/rooms/kids/index.html').toString();
 assert(!kidsOffline.includes('./assets/') && !kidsOffline.includes('/*__BUNDLE__*/'));
 assert(kidsOffline.includes('./index.html') && kidsWeb.includes('../../index.html'));
 const kidsFiles = [...kidsWeb.matchAll(/<link rel="(?:modulepreload|preload)"[^>]+href="\.\.\/\.\.\/(assets\/[^"]+)"/g)].map((m) => m[1]);
 const kidsGlbs = kidsFiles.filter((f) => f.endsWith('.glb'));
-assert.equal(kidsGlbs.length, 4, 'Expected 4 Kids Draco GLBs');
+assert.equal(kidsGlbs.length, 5, 'Expected 5 Kids Draco GLBs');
+assert(kidsGlbs.some((f) => f.includes('/kids-study-assets-')), 'Missing kids-study-assets.glb in Kids hosted bundle');
 for (const g of kidsGlbs) {
   const gJson = json(read('public/' + g));
   assert(gJson.extensionsRequired?.includes('KHR_draco_mesh_compression'), 'Missing Draco on ' + g);
 }
-console.log('Verified lazy-loading Hub + Master Suite (Draco + 10 KTX2) + Kids Suite (4 Draco GLBs + Cycles bakes)');
+console.log('Verified lazy-loading Hub + Master Suite (Draco + 10 KTX2) + Kids Suite (5 Draco GLBs + Cycles bakes)');

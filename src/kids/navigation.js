@@ -1,28 +1,13 @@
-// Swept AABB collision bounds matching src/kids/layout.js.
-import { BED, NIGHTSTANDS, ALCOVE, ARCH_Z0, ARCH_Z1, ARCH_X0, ARCH_X1, SUITE_W, SUITE_D } from './layout.js';
+import { BED, NIGHTSTANDS, WARDROBE, ENTRY, SUITE_W, SUITE_D } from './layout.js';
 
+const pad = (b, r) => ({minX:b.minX-r,maxX:b.maxX+r,minZ:b.minZ-r,maxZ:b.maxZ+r});
 const obstacles = [
-  // Main platform bed (seat: true allows explicit approach viewpoint onto bed edge)
-  { seat: true, minX: BED.minX - 0.1, maxX: BED.maxX + 0.12, minZ: BED.minZ - 0.12, maxZ: BED.maxZ + 0.12 },
-  // South & North floating nightstands
-  { minX: NIGHTSTANDS.south.minX - 0.05, maxX: NIGHTSTANDS.south.maxX + 0.14, minZ: NIGHTSTANDS.south.centerZ - NIGHTSTANDS.south.width * 0.5 - 0.1, maxZ: NIGHTSTANDS.south.centerZ + NIGHTSTANDS.south.width * 0.5 + 0.1 },
-  { minX: NIGHTSTANDS.north.minX - 0.05, maxX: NIGHTSTANDS.north.maxX + 0.14, minZ: NIGHTSTANDS.north.centerZ - NIGHTSTANDS.north.width * 0.5 - 0.1, maxZ: NIGHTSTANDS.north.centerZ + NIGHTSTANDS.north.width * 0.5 + 0.1 },
-  // East window sculptural planters
-  { minX: 3.95, maxX: SUITE_W, minZ: 4.12, maxZ: 5.5 },
-  { minX: 4.78, maxX: SUITE_W, minZ: 0.25, maxZ: 0.95 },
-  // South media console
-  { minX: 1.05, maxX: 3.55, minZ: SUITE_D - 0.62, maxZ: SUITE_D },
-  // Rounded archway partition left & right wings (clear opening X in [1.06, 4.13] at Z = 3.50)
-  { minX: -0.1, maxX: ARCH_X0 + 0.22, minZ: ARCH_Z0 - 0.18, maxZ: ARCH_Z1 + 0.18 },
-  { minX: ARCH_X1 - 0.22, maxX: SUITE_W + 0.1, minZ: ARCH_Z0 - 0.18, maxZ: ARCH_Z1 + 0.18 },
-  // Alcove built-in 3-bay wardrobes
-  { minX: -0.1, maxX: ALCOVE.wardrobe.maxX + 0.24, minZ: ALCOVE.wardrobe.minZ - 0.05, maxZ: ALCOVE.wardrobe.maxZ + 0.05 },
-  // Alcove study desk
-  { minX: ALCOVE.desk.minX - 0.12, maxX: ALCOVE.desk.maxX + 0.12, minZ: 0, maxZ: ALCOVE.desk.maxZ + 0.22 },
-  // Alcove lounge seating & coffee table
-  { seat: true, minX: ALCOVE.pouf.x - 0.52, maxX: ALCOVE.pouf.x + 0.52, minZ: ALCOVE.pouf.z - 0.52, maxZ: ALCOVE.pouf.z + 0.52 },
-  { seat: true, minX: ALCOVE.armchair.x - 0.48, maxX: ALCOVE.armchair.x + 0.48, minZ: ALCOVE.armchair.z - 0.48, maxZ: ALCOVE.armchair.z + 0.48 },
-  { minX: ALCOVE.coffeeTable.x - 0.52, maxX: ALCOVE.coffeeTable.x + 0.52, minZ: ALCOVE.coffeeTable.z - 0.36, maxZ: ALCOVE.coffeeTable.z + 0.36 },
+  { ...pad(BED,.15), seat:true },
+  ...NIGHTSTANDS.map(b => pad(b,.12)),
+  { ...pad(WARDROBE,.12), minZ: WARDROBE.minZ - .56 },
+  { minX: 0, maxX: 1.06, minZ: 0.62, maxZ: 4.76 },
+  // Clearance along the right jamb for the inward opening D1 leaf.
+  { minX:ENTRY.hinge-.17,maxX:SUITE_W,minZ:SUITE_D-ENTRY.width-.14,maxZ:SUITE_D },
 ];
 
 const inside = (x, z, overSeats = false) =>
@@ -93,19 +78,56 @@ export function clearWalk(a, b, overSeats = false) {
   });
 }
 
+// Route around furniture and through the opening. Corners are inset from the
+// walk limits so small floating point errors cannot strand the next step.
+const corners = obstacles.flatMap(b =>
+  [b.minX - .035, b.maxX + .035].flatMap(x =>
+    [b.minZ - .035, b.maxZ + .035].map(z => ({ x, z })))
+).filter(p => inRoom(p.x, p.z));
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export function walkRoute(origin, goal) {
+  // If a previous view was outside the current clearances, move to
+  // the nearest clear spot before starting a floor-level route.
+  const start = origin.clone();
+  start.y = goal.y;
+  constrain(start);
+  const prefix = distance(start, origin) > .001 ? [start] : [];
+  if (clearWalk(start, goal)) return [...prefix, goal];
+  const nodes = [start, goal, ...corners.map(p => goal.clone().set(p.x, goal.y, p.z))];
+  const cost = nodes.map(() => Infinity);
+  const previous = [];
+  const open = new Set(nodes.keys());
+  cost[0] = 0;
+  while (open.size) {
+    let i;
+    for (const j of open) if (i === undefined || cost[j] < cost[i]) i = j;
+    if (!Number.isFinite(cost[i])) break;
+    if (i === 1) {
+      const path = [];
+      for (let k = i; k !== 0; k = previous[k]) path.unshift(nodes[k]);
+      return prefix.concat(path);
+    }
+    open.delete(i);
+    for (const j of open) {
+      const next = cost[i] + distance(nodes[i], nodes[j]);
+      if (next >= cost[j] || !clearWalk(nodes[i], nodes[j])) continue;
+      cost[j] = next;
+      previous[j] = i;
+    }
+  }
+  return null;
+}
+
 export function approachKids(origin, hit, eyeHeight) {
-  const delta = hit.clone().sub(origin);
-  const len = Math.hypot(delta.x, delta.z) || 1;
-  const dx = delta.x / len;
-  const dz = delta.z / len;
   const end = hit.clone();
   end.y = eyeHeight;
-  // Pull slightly back off vertical walls
-  if (hit.y > 0.35 && hit.y < 2.8) {
-    end.x -= dx * 0.52;
-    end.z -= dz * 0.52;
+  if (hit.y > .04) {
+    const delta = origin.clone().sub(hit);
+    delta.y = 0;
+    end.addScaledVector(delta.normalize(), .72);
   }
-  constrain(end, origin, false);
-  if (!clearWalk(origin, end, false)) return null;
-  return { end, label: '' };
+  constrain(end);
+  const path = walkRoute(origin, end);
+  return path && { end, path };
 }
