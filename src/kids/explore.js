@@ -12,7 +12,10 @@ export function pickRoom(world, camera, canvas, event, orbit) {
     y: 1 - 2 * (event.clientY - rect.top) / rect.height,
   }, camera);
   const meshes = [];
-  if (!orbit) world.suite.traverseVisible(o => { if (o.isMesh) meshes.push(o); });
+  if (!orbit) world.suite.traverseVisible(o => {
+    // Contact shadows and light halos are overlays, not destinations.
+    if (o.isMesh && !(o.material.isMeshBasicMaterial && o.material.transparent)) meshes.push(o);
+  });
   const hit = ray.intersectObjects(orbit ? world.walkableMeshes : meshes, false)[0];
   if (!hit) return null;
   const { object, point } = hit;
@@ -29,33 +32,25 @@ export function pickRoom(world, camera, canvas, event, orbit) {
     world.clampWalkPosition(end);
     return { end };
   }
-  const goal = approachKids(camera.position, point, EYE_H);
-  if (!goal) return null;
-  return { ...goal, focus: object.userData.walkable ? null : point };
+  return approachKids(camera.position, point, EYE_H);
 }
 
 // Move at a continuous speed through corners, easing only at the two ends.
-export function walkAnimation(camera, { path, focus, end }) {
+export function walkAnimation(camera, { path }) {
   const points = [camera.position.clone(), ...path];
   const lengths = path.map((p, i) => p.distanceTo(points[i]));
   const total = lengths.reduce((a, b) => a + b, 0);
-  const initial = camera.quaternion.clone();
-  const final = initial.clone();
-  if (focus) {
-    const dir = focus.clone().sub(end);
-    const pitch = THREE.MathUtils.clamp(Math.atan2(dir.y, Math.hypot(dir.x, dir.z)), -1.14, 1.14);
-    final.setFromEuler(new THREE.Euler(pitch, Math.atan2(-dir.x, -dir.z), 0, 'YXZ'));
-  }
+  // Match the master suite. A destination changes position only, never gaze.
+  const duration = THREE.MathUtils.clamp(.36 + total * .37, .42, 2.35);
   let elapsed = 0;
   return dt => {
     elapsed += dt;
-    const t = Math.min(1, elapsed / (.38 + total / 2.85));
+    const t = Math.min(1, elapsed / duration);
     const progress = t * t * (3 - 2 * t);
     let remaining = total * progress;
     let i = 0;
     while (i < lengths.length - 1 && remaining > lengths[i]) remaining -= lengths[i++];
     camera.position.lerpVectors(points[i], points[i + 1], lengths[i] ? remaining / lengths[i] : 1);
-    camera.quaternion.slerpQuaternions(initial, final, progress);
     return t === 1;
   };
 }

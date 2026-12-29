@@ -89,7 +89,38 @@ console.log('Kids room relief, nested ceiling rings and bedding geometry passed'
 // Every preset must be able to reach the window, wardrobe aisle and lobby entrance.
 const { walkRoute } = await import('../src/kids/navigation.js');
 const { KIDS_VIEWS } = await import('../src/kids/layout.js');
-const { walkAnimation } = await import('../src/kids/explore.js');
+const { pickRoom, walkAnimation } = await import('../src/kids/explore.js');
+
+// A full-width contact shadow sits just above the wood. Click through it
+// and keep the original heading and pitch throughout the move.
+{
+  const suite = new THREE.Group();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(5, 7), new THREE.MeshStandardMaterial());
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(2.2, 0, 3);
+  floor.userData.walkable = true;
+  const shadow = floor.clone();
+  shadow.userData = {};
+  shadow.material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  shadow.position.y = .0014;
+  suite.add(floor, shadow);
+  suite.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(70, 1, .08, 120);
+  camera.position.set(1.45, EYE_H, 4.4);
+  camera.lookAt(1.55, 0, 2.6);
+  camera.updateMatrixWorld(true);
+  const view = camera.quaternion.clone();
+  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) };
+  const goal = pickRoom({ suite, wardrobes: w }, camera, canvas, { clientX: 50, clientY: 50 }, false);
+  assert(goal.end.distanceTo(new THREE.Vector3(1.55, EYE_H, 2.6)) < 1e-6);
+  const glide = walkAnimation(camera, goal);
+  for (let i = 0; i < 100; i++) {
+    const done = glide(.02);
+    assert(camera.quaternion.equals(view), 'Click-to-walk changed gaze');
+    if (done) break;
+  }
+  assert(camera.position.distanceTo(goal.end) < 1e-6);
+}
 for (const view of KIDS_VIEWS.filter(v => v.mode === 'walk')) {
   const start = new THREE.Vector3(...view.pos);
   assert(clearWalk(start,start),view.id);
@@ -109,7 +140,7 @@ for (const view of KIDS_VIEWS.filter(v => v.mode === 'walk')) {
     assert(camera.position.distanceTo(end) < 1e-5, view.id);
   }
 }
-console.log('27 routes from camera presets to wardrobe, window and D1 passed');
+console.log('Floor click gaze and all preset routes to wardrobe, window and D1 passed');
 
 // Static batching must preserve world placement and material boundaries.
 const { batchDecor } = await import('../src/kids/performance.js');

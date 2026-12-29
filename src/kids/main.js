@@ -177,6 +177,9 @@ let transition = null;
 let tourRunning = false, tourIndex = 0, tourWaitTimer = 0;
 let dirty = true;
 const keys = new Set();
+const walkVelocity = new THREE.Vector3();
+const desiredVelocity = new THREE.Vector3();
+let framing = 0;
 let pointerMoved = 0, walking = null, scrollSpeed = 0;
 function markDirty(shadow = false) {
   dirty = true;
@@ -186,7 +189,7 @@ function markDirty(shadow = false) {
 function syncAnglesFromLookAt(pos, target) {
   const dir = target.clone().sub(pos).normalize();
   yaw = targetYaw = Math.atan2(-dir.x, -dir.z);
-  pitch = targetPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1.25, 1.25));
+  pitch = targetPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
 }
 
 function goToView(id, duration = 0.75) {
@@ -195,12 +198,14 @@ function goToView(id, duration = 0.75) {
   walking = null;
   marker.visible = false;
   scrollSpeed = 0;
+  walkVelocity.set(0, 0, 0);
   document.getElementById('walk-stick').hidden = v.mode === 'orbit';
   activeViewId = v.id;
   const ceilingChanged = mode !== v.mode;
   mode = v.mode;
   world.setCeilingVisible(v.showCeiling !== false);
   const endPos = new THREE.Vector3(...v.pos);
+  const endFraming = v.id === 'hero' ? 1 : 0;
   const target = new THREE.Vector3(...v.target);
   const m = new THREE.Matrix4().lookAt(endPos, target, new THREE.Vector3(0, 1, 0));
   const endQuat = new THREE.Quaternion().setFromRotationMatrix(m);
@@ -212,12 +217,13 @@ function goToView(id, duration = 0.75) {
     orbitPhi = targetOrbitPhi = Math.acos(THREE.MathUtils.clamp(off.y / orbitRadius, -0.95, 0.95));
   }
   if (duration <= 0) {
+    framing = endFraming;
     camera.position.copy(endPos);
     camera.quaternion.copy(endQuat);
     if (v.mode === 'walk') syncAnglesFromLookAt(endPos, target);
     transition = null;
   } else {
-    transition = { startPos: camera.position.clone(), endPos, startQuat: camera.quaternion.clone(), endQuat, target, elapsed: 0, duration };
+    transition = { startPos: camera.position.clone(), endPos, startQuat: camera.quaternion.clone(), endQuat, target, startFraming: framing, endFraming, elapsed: 0, duration };
   }
   updateActiveViewUI();
   markDirty(ceilingChanged);
@@ -402,6 +408,7 @@ scene.add(marker);
 function interrupt() {
   stopTour();
   scrollSpeed = 0;
+  walkVelocity.set(0, 0, 0);
   if (walking || transition) {
     // Never leave a free camera above the roof during a Dollhouse transfer.
     if (transition && (mode === 'orbit' || camera.position.y > 3.05)) {
@@ -441,13 +448,15 @@ function visit(hit) {
   } else if (mode === 'orbit') {
     mode = 'walk';
     world.setCeilingVisible(true);
-    const target = new THREE.Vector3(3.32, 1.18, 2.44);
+    const target = new THREE.Vector3(3.32, EYE_H, 2.44);
     const endQuat = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().lookAt(hit.end, target, camera.up));
     transition = { startPos: camera.position.clone(), endPos: hit.end, startQuat: camera.quaternion.clone(),
-      endQuat, target, elapsed: 0, duration: 1 };
+      endQuat, target, startFraming: framing, endFraming: 0, elapsed: 0, duration: 1.05 };
     document.getElementById('walk-stick').hidden = false;
   } else {
+    targetPitch = pitch;
+    targetYaw = yaw;
     walking = walkAnimation(camera, hit);
     marker.position.set(hit.end.x, .024, hit.end.z);
     marker.visible = true;
@@ -492,11 +501,11 @@ canvas.onpointermove = e => {
   if (touches.size === 2) {
     zoom((before - span()) * 3);
   } else if (mode === 'orbit') {
-    targetOrbitTheta -= dx * .005;
-    targetOrbitPhi = THREE.MathUtils.clamp(targetOrbitPhi - dy * .005, .18, 1.18);
+    targetOrbitTheta -= dx * .0055;
+    targetOrbitPhi = THREE.MathUtils.clamp(targetOrbitPhi - dy * .0045, .22, Math.PI * .46);
   } else {
-    targetYaw -= dx * .0038;
-    targetPitch = THREE.MathUtils.clamp(targetPitch - dy * .0038, -1.25, 1.25);
+    targetYaw -= dx * .0034;
+    targetPitch = THREE.MathUtils.clamp(targetPitch - dy * .003, -1.15, 1.15);
   }
   markDirty();
 };
@@ -504,12 +513,12 @@ canvas.onpointerup = e => {
   if (touches.delete(e.pointerId) && pointerMoved < 6) visit(pickRoom(world, camera, canvas, e, mode === 'orbit'));
 };
 canvas.onlostpointercapture = e => touches.delete(e.pointerId);
-addEventListener('blur', () => { keys.clear(); touches.clear(); scrollSpeed = 0; });
+addEventListener('blur', () => { keys.clear(); touches.clear(); scrollSpeed = 0; walkVelocity.set(0, 0, 0); });
 
 function zoom(delta) {
   if (walking || transition || tourRunning) interrupt();
   if (mode === 'orbit') targetOrbitRadius = THREE.MathUtils.clamp(targetOrbitRadius + delta * .012, 4.2, 18);
-  else scrollSpeed = THREE.MathUtils.clamp(scrollSpeed - delta * .024, -4.5, 4.5);
+  else scrollSpeed = THREE.MathUtils.clamp(scrollSpeed - delta * .018, -4.5, 4.5);
   markDirty();
 }
 canvas.addEventListener('wheel', e => {
@@ -521,7 +530,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (walkingKeys.has(e.code)) {
     e.preventDefault();
-    interrupt();
+    if (walking || transition || tourRunning) interrupt();
     keys.add(e.code);
     return;
   }
@@ -576,7 +585,6 @@ function updateMinimap() {
   mapCone.setAttribute('points', `${sx},${sy} ${(sx + Math.cos(a - sp) * r).toFixed(1)},${(sy + Math.sin(a - sp) * r).toFixed(1)} ${(sx + Math.cos(a + sp) * r).toFixed(1)},${(sy + Math.sin(a + sp) * r).toFixed(1)}`);
 }
 
-const photoPosition = new THREE.Vector3(...world.views.find(v => v.id === 'hero').pos);
 const look = new THREE.Euler(0, 0, 0, 'YXZ');
 const forward = new THREE.Vector3(), right = new THREE.Vector3(), previousPosition = new THREE.Vector3();
 let lastShadow = 0, pendingShadow = false;
@@ -608,6 +616,7 @@ function animate(now = performance.now()) {
     transition.elapsed += dt;
     const t = Math.min(1, transition.elapsed / transition.duration);
     const e = t * t * t * (t * (t * 6 - 15) + 10);
+    framing = THREE.MathUtils.lerp(transition.startFraming, transition.endFraming, e);
     camera.position.lerpVectors(transition.startPos, transition.endPos, e);
     camera.quaternion.slerpQuaternions(transition.startQuat, transition.endQuat, e);
     if (t >= 1) {
@@ -616,7 +625,7 @@ function animate(now = performance.now()) {
     }
     moving = true;
   } else if (mode === 'orbit') {
-    const k = 1 - Math.exp(-10 * dt);
+    const k = 1 - Math.exp(-16 * dt);
     if (Math.abs(targetOrbitRadius - orbitRadius) > 0.005 || Math.abs(targetOrbitTheta - orbitTheta) > 0.001 || Math.abs(targetOrbitPhi - orbitPhi) > 0.001) moving = true;
     orbitRadius += (targetOrbitRadius - orbitRadius) * k;
     orbitTheta += (targetOrbitTheta - orbitTheta) * k;
@@ -628,28 +637,31 @@ function animate(now = performance.now()) {
     );
     camera.lookAt(orbitTarget);
   } else {
-    const k = 1 - Math.exp(-14 * dt);
-    if (Math.abs(targetYaw - yaw) > 0.0005 || Math.abs(targetPitch - pitch) > 0.0005) moving = true;
+    const k = 1 - Math.exp(-16 * dt);
+    if (Math.abs(targetYaw - yaw) > 0.0001 || Math.abs(targetPitch - pitch) > 0.0001) moving = true;
     yaw += (targetYaw - yaw) * k;
     pitch += (targetPitch - pitch) * k;
     camera.quaternion.setFromEuler(look.set(pitch, yaw, 0));
 
     const moveZ = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const moveX = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-    const velocity = walkSpeed.set(moveX + axis.x, moveZ - axis.y).clampLength(0, 1).multiplyScalar(2.4);
-    velocity.y += scrollSpeed;
-    scrollSpeed *= Math.exp(-7 * dt);
-    if (Math.abs(scrollSpeed) < .015) scrollSpeed = 0;
-    if (velocity.lengthSq()) {
-      const fwd = forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      fwd.y = 0; fwd.normalize();
-      right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      right.y = 0; right.normalize();
-      const prev = previousPosition.copy(camera.position);
-      camera.position.addScaledVector(fwd, velocity.y * dt).addScaledVector(right, velocity.x * dt);
-      camera.position.y = THREE.MathUtils.damp(camera.position.y, EYE_H, 8, dt);
-      world.clampWalkPosition(camera.position, prev);
-      if (!camera.position.equals(prev)) moving = true;
+    // Ease into and out of motion in world space, including after key release.
+    walkSpeed.set(moveX + axis.x, moveZ - axis.y).clampLength(0, 1).multiplyScalar(1.75);
+    walkSpeed.y += scrollSpeed;
+    scrollSpeed *= Math.exp(-9 * dt);
+    if (Math.abs(scrollSpeed) < .01) scrollSpeed = 0;
+    forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    forward.y = 0;
+    forward.normalize();
+    right.crossVectors(forward, camera.up);
+    desiredVelocity.copy(forward).multiplyScalar(walkSpeed.y).addScaledVector(right, walkSpeed.x);
+    walkVelocity.lerp(desiredVelocity, 1 - Math.exp(-11 * dt));
+    if (walkVelocity.lengthSq() > 1e-5) {
+      previousPosition.copy(camera.position);
+      camera.position.addScaledVector(walkVelocity, dt);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, EYE_H, 11, dt);
+      world.clampWalkPosition(camera.position, previousPosition);
+      if (!camera.position.equals(previousPosition)) moving = true;
     }
   }
 
@@ -665,7 +677,7 @@ function animate(now = performance.now()) {
   if (dirty || moving) {
     dirty = false;
     // Shift the lens for a level architectural photograph with parallel verticals.
-    const framing = 1 - THREE.MathUtils.smoothstep(camera.position.distanceTo(photoPosition), 0, 1.6);
+    // Only preset transitions change the lens. Walking keeps the horizon fixed.
     const focal = 495 * THREE.MathUtils.clamp(camera.aspect ** 0.32, 0.85, 1.10);
     const photoFov = THREE.MathUtils.radToDeg(2 * Math.atan(512 / focal));
     camera.fov = THREE.MathUtils.lerp(roomFov(camera.aspect), photoFov, framing);
