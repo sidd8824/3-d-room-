@@ -23,10 +23,11 @@ export function dressFurniture(root, bedding) {
     for (let i = 0; i < p.count; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       if (upholstery) {
-        // Recess the continuous rail behind the ten individually upholstered flutes.
-        if (y > 1.075) {
-          x -= 0.10 * THREE.MathUtils.smoothstep(y, 1.075, 1.14);
-          y = 1.075 + (y - 1.075) * 0.20;
+        // Gently soften the rear top rail into the curved headboard flutes
+        // without creating a sharp pinched awning lip.
+        if (y > 1.065) {
+          x -= 0.045 * THREE.MathUtils.smoothstep(y, 1.065, 1.14);
+          y = 1.065 + (y - 1.065) * 0.34;
         }
       } else if (bedside && z > 6) {
         z = 7.71 + (z - 8.04) * 0.68;
@@ -72,7 +73,12 @@ export function fitBed(root) {
     for (let i=0; i<p.count; i++) {
       const z = p.getZ(i), near = z > 6;
       const n = NIGHTSTANDS[near ? 0 : 1];
-      const target = (n.minZ+n.maxZ)/2 - (z-(near?7.71:4.66))*(n.maxZ-n.minZ)/(near ? .67 : .98);
+      // Actual fitted local Z spans after dressFurniture(): north [7.377..8.043] (mid 7.71, span 0.666),
+      // south [4.152..5.430] (mid 4.791, span 1.278). Scaling south by its real span prevents the
+      // nightstand corner from overlapping 12.7 cm into the bed plinth & headboard.
+      const midZ = near ? 7.71 : 4.791;
+      const spanZ = near ? 0.666 : 1.278;
+      const target = (n.minZ + n.maxZ) / 2 - (z - midZ) * (n.maxZ - n.minZ) / spanZ;
       p.setZ(i,(root.position.z-target)/sz);
       // Keep the foot seated on the stone while lowering the tulip silhouette.
       if (o.name === 'Lamp_CeramicBase' || o.name === 'Lamp_GlassShade') {

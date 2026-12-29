@@ -665,8 +665,8 @@ export function buildHardware(suite, mats) {
     plate.rotation.y = -Math.PI / 2; // local +Z -> world -X, local +X -> world +Z (readable L->R)
     group.add(plate);
 
-    // Deep dark-bronze mounting collar bridging back past any curved ripple valley to backX
-    const collarDepth = Math.max(0.006, backX - frontX + 0.006);
+    // Thin chamfered dark-bronze mounting collar seated cleanly behind the frame
+    const collarDepth = Math.min(0.016, Math.max(0.006, backX - frontX + 0.004));
     plate.add(makeBox(bpW - 0.005, bpH - 0.005, collarDepth, 0.0018, bronzeMat, 0, 0, -collarDepth * 0.5 + 0.002));
 
     // Outer beveled brushed champagne-brass horizontal trim frame

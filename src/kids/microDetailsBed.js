@@ -531,8 +531,9 @@ export function buildMicroDetailsBed(suite, mats) {
   group.name = 'MicroDetailsBed';
 
   buildThrowTassels(group, mats);
-  buildHeadboardPiping(group, mats);
-  buildHeadboardShadowTrim(group, mats);
+  // Omit vertical headboard valley piping & rear brass wall blades:
+  // the 31,800-tri Blender headboard flutes already render clean sculpted valleys,
+  // and extra thin strips z-fight/clip against the curved bouclé & CNC wall ripples.
 
   if (suite) suite.add(group);
   return { group };

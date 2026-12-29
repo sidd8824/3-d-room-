@@ -481,7 +481,7 @@ function buildMillworkHardware(spec, brassMat, bronzeMat) {
     new RoundedBoxGeometry(0.0032, 0.0095, channelLen, 1, 0.0006),
     bronzeMat
   );
-  gripChannel.position.set(frontX - 0.0006, 0.506, channelZ);
+  gripChannel.position.set(frontX - 0.0022, 0.506, channelZ);
   gripChannel.receiveShadow = true;
   g.add(gripChannel);
 
@@ -501,7 +501,7 @@ function buildMillworkHardware(spec, brassMat, bronzeMat) {
       new RoundedBoxGeometry(0.0018, 0.0068, pullLen + 0.006, 2, 0.0006),
       bronzeMat
     );
-    backPlate.position.set(frontX - 0.0018, 0.5052, pullZ);
+    backPlate.position.set(frontX - 0.0032, 0.5052, pullZ);
     g.add(backPlate);
 
     // Sculpted brushed champagne-brass J-profile lip pull bar
@@ -509,7 +509,7 @@ function buildMillworkHardware(spec, brassMat, bronzeMat) {
       new RoundedBoxGeometry(0.0062, 0.0038, pullLen, 3, 0.0011),
       brassMat
     );
-    lipBar.position.set(frontX - 0.0044, 0.5022, pullZ);
+    lipBar.position.set(frontX - 0.0056, 0.5022, pullZ);
     lipBar.castShadow = true;
     lipBar.receiveShadow = true;
     g.add(lipBar);

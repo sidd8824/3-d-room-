@@ -447,63 +447,8 @@ export function buildBedFramePolish(suite, mats) {
     group.add(rugShadow);
   }
 
-  // -------------------------------------------------------------------------
-  // 4. BRUSHED CHAMPAGNE-BRASS VERTICAL HEADBOARD CORNER SHOULDER ACCENTS
-  //    Slender shadow-reveal blades wrapping both north & south headboard
-  //    shoulders where the headboard meets the right feature wall (X ≈ 4.421).
-  // -------------------------------------------------------------------------
-  const shoulderBackX = WALL_MARBLE_X + 0.001; // tuck cleanly into feature wall face
-  const bladeFrontX = BED.maxX - 0.008;        // X ≈ 4.322, meeting headboard rear edge
-  const bladeW = shoulderBackX - bladeFrontX;
-  const bladeCX = (shoulderBackX + bladeFrontX) * 0.5;
-  const bladeY0 = 0.022;                       // seats cleanly on plinth trim top plane
-  const bladeY1 = 0.996;                       // terminates neatly inside headboard top curve
-  const bladeH = bladeY1 - bladeY0;
-  const bladeCY = (bladeY0 + bladeY1) * 0.5;
-
-  const bladeGeo = new RoundedBoxGeometry(bladeW, bladeH, 0.0055, 2, 0.0014);
-  const gasketGeo = new RoundedBoxGeometry(bladeW - 0.006, bladeH + 0.006, 0.004, 1, 0.0008);
-  const beadGeo = new RoundedBoxGeometry(0.036, 0.69, 0.0042, 2, 0.0016);
-  const capGeo = new RoundedBoxGeometry(0.036, 0.0045, 0.009, 2, 0.0016);
-
-  const sides = [
-    { label: 'North', sign: -1, edgeZ: BED.minZ },
-    { label: 'South', sign: 1, edgeZ: BED.maxZ },
-  ];
-
-  for (const s of sides) {
-    // Primary vertical brushed champagne-brass wall-reveal blade
-    const blade = new THREE.Mesh(bladeGeo, champagneBrassMat);
-    blade.name = `BedPolish_HeadboardReveal_${s.label}`;
-    blade.position.set(bladeCX, bladeCY, s.edgeZ - s.sign * 0.0005);
-    blade.castShadow = false;
-    blade.receiveShadow = true;
-    group.add(blade);
-
-    // Whisper-thin dark-bronze recessed shadow groove tucked behind the brass blade
-    const gasket = new THREE.Mesh(gasketGeo, darkBronzeMat);
-    gasket.name = `BedPolish_HeadboardGasket_${s.label}`;
-    gasket.position.set(bladeCX + 0.004, bladeCY + 0.002, s.edgeZ - s.sign * 0.0052);
-    gasket.castShadow = false;
-    gasket.receiveShadow = true;
-    group.add(gasket);
-
-    // Forward-wrapping brushed champagne-brass corner shoulder bead (Y = 0.300..0.990)
-    const bead = new THREE.Mesh(beadGeo, champagneBrassMat);
-    bead.name = `BedPolish_HeadboardShoulderBead_${s.label}`;
-    bead.position.set(BED.maxX - 0.015, 0.645, s.edgeZ + s.sign * 0.0008);
-    bead.castShadow = false;
-    bead.receiveShadow = true;
-    group.add(bead);
-
-    // Delicate top return cap sealing the shoulder bead into the headboard rail curve
-    const cap = new THREE.Mesh(capGeo, champagneBrassMat);
-    cap.name = `BedPolish_HeadboardShoulderCap_${s.label}`;
-    cap.position.set(BED.maxX - 0.015, 0.990, s.edgeZ - s.sign * 0.0018);
-    cap.castShadow = false;
-    cap.receiveShadow = true;
-    group.add(cap);
-  }
-
+  // Keep the headboard silhouette clean against the sculpted CNC plaster wall
+  // (removed protruding vertical brass blades/gaskets that clipped into the ripples
+  // and z-fought with microDetailsBed.js rear trim).
   return { group, ledMeshes, lights };
 }
