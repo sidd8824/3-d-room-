@@ -1,3 +1,4 @@
+import { filterMetalTrim } from './edgeFiltering.js';
 import {renderer} from './renderer.js';
 import {loader} from './textureLoader.js';
 import {approach} from './approach.js';
@@ -183,6 +184,7 @@ const world = buildMasterSuite(scene, mats, (bloomStrength) => {
   bloomPass.strength = bloomStrength * .31;
 });
 
+filterMetalTrim(scene);
 // --- SURFACE RETICLE ---
 const reticleGroup = new THREE.Group();
 const outerRing = new THREE.Mesh(

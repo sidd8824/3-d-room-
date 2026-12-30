@@ -1,3 +1,4 @@
+import { filterMetalTrim } from '../edgeFiltering.js';
 import { optimizeLocalLights } from './performance.js';
 import { approachKids } from './navigation.js';
 import { bindStick, pickRoom, walkAnimation } from './explore.js';
@@ -109,9 +110,19 @@ composer.setPixelRatio(pixelRatio);
 composer.setSize(innerWidth, innerHeight);
 
 const n8aoPass = new N8AOPass(scene, camera, innerWidth, innerHeight);
-// Use the same single-sample scene pipeline both in motion and at rest.
-// SMAA smooths every frame without multisampling the full HDR scene.
-n8aoPass.beautyRenderTarget.samples = 0;
+// Resolve silhouette coverage before AO and bloom amplify tiny highlights.
+const gl = renderer.getContext();
+const counts = format => Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) || []);
+const depths = counts(gl.DEPTH_COMPONENT24);
+const coverage = Math.max(0, ...counts(gl.RGBA16F).filter(n => n <= 4 && depths.includes(n)));
+function updateCoverage() {
+  const target = n8aoPass.beautyRenderTarget;
+  const samples = quality === 'smooth' ? 0 : coverage;
+  if (target.samples === samples) return;
+  target.dispose();
+  target.samples = samples;
+}
+updateCoverage();
 n8aoPass.configuration.gammaCorrection = false;
 n8aoPass.autoDetectTransparency = false;
 n8aoPass.configuration.aoRadius = 0.20;
@@ -163,6 +174,7 @@ const world = buildKidsSuite(scene, mats, {
   },
 });
 
+filterMetalTrim(scene);
 optimizeLocalLights(scene);
 document.getElementById('startup')?.remove();
 
@@ -337,6 +349,7 @@ document.querySelectorAll('[data-wall]').forEach((b) => b.onclick = () => {
 });
 document.querySelectorAll('[data-quality]').forEach((b) => b.onclick = () => {
   quality = b.dataset.quality;
+  updateCoverage();
   document.querySelectorAll('[data-quality]').forEach((x) => x.classList.toggle('active', x === b));
   resizeView();
 });
