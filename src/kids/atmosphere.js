@@ -115,9 +115,11 @@ const SHAFT_FRAGMENT_SHADER = /* glsl */ `
     float axisFade = smoothstep(0.16, 0.56, axisPerp);
 
     // Soft entry feather inside the sheer drapes & graceful dissipation before floor/duvet
-    float topFade = smoothstep(1.0, 0.80, vUv.y);
+    // MSAA can extrapolate UVs past the rim. Negative fractional powers produce black pixels.
+    float height = clamp(vUv.y, 0.0, 1.0);
+    float topFade = 1.0 - smoothstep(0.80, 1.0, height);
     float bottomFade = smoothstep(0.0, 0.38, vUv.y);
-    float heightAtten = mix(0.24, 1.0, pow(vUv.y, 0.8));
+    float heightAtten = mix(0.24, 1.0, pow(height, 0.8));
 
     // World-space soft boundary fades so beams never clip sharply on floor or feature wall
     float floorFade = smoothstep(0.08, 0.62, vWorldPos.y);
@@ -192,7 +194,7 @@ const DUST_FRAGMENT_SHADER = /* glsl */ `
     if (r > 0.5) discard;
 
     // Soft circular bokeh halo with a delicate sunlit speck core
-    float halo = smoothstep(0.5, 0.06, r);
+    float halo = 1.0 - smoothstep(0.06, 0.5, r);
     float core = pow(max(0.0, 1.0 - r * 2.0), 2.8);
     float shape = halo * 0.46 + core * 0.54;
 
