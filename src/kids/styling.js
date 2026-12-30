@@ -50,6 +50,16 @@ export function dressFurniture(root, bedding) {
       }
       p.setXYZ(i, x, y, z);
     }
+    if (name === 'Nightstand_Seams' && g.index) {
+      // Preserve the recessed plinth only. The fitted drawer hardware replaces
+      // the original front joints, which otherwise show through the veneer.
+      const keep = [];
+      const indices = g.index.array;
+      for (let i = 0; i < indices.length; i += 3) {
+        if (p.getY(indices[i]) < 0.225) keep.push(indices[i], indices[i + 1], indices[i + 2]);
+      }
+      g.setIndex(keep);
+    }
     if (name === 'Planter_Foliage') {
       g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       part.material.vertexColors = true;
@@ -121,13 +131,13 @@ export function shadeFurnishings(mats, root) {
     outgoingLight *= (.26 + .47 * bounce + .52 * side);
   `);
   surfaceLight(mats.lampCeramicMat, `
-    outgoingLight *= vec3(.15,.14,.13);
+    outgoingLight *= vec3(.48,.43,.39);
   `);
   surfaceLight(mats.sheerDrapeMat, `
     float fold = 1. - smoothstep(.08,.21,vRoom.z);
     float lintel = smoothstep(1.94,3.10,vRoom.y);
     float hem = 1. - smoothstep(.01,.18,vRoom.y);
-    diffuseColor.a = clamp(.13 + .44 * fold + .53 * lintel + .14 * hem,.15,.92);
-    outgoingLight *= (1.15 - .72 * fold) * (1. - .86 * lintel) * (1. - .49 * hem);
+    diffuseColor.a = clamp(.11 + .30 * fold + .46 * lintel + .13 * hem,.12,.86);
+    outgoingLight *= (1.30 - .63 * fold) * (1. - .86 * lintel) * (1. - .49 * hem);
   `);
 }

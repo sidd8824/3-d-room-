@@ -1,8 +1,32 @@
 import * as THREE from 'three';
+import { createKidsBeddingMaterials } from './beddingFabrics.js';
 
 const { abs, exp, sin, cos, sqrt, pow, max, min, PI } = Math;
 const puff = (x) => exp(-x * x);
 const ease = THREE.MathUtils.smoothstep;
+
+// Warm textile bounce-light occlusion: keeps deep cloth folds and contact
+// shadows warm almond/taupe rather than cold neutral grey under ACES.
+function setWarmShade(attr, i, shade, warmth = 1.0) {
+  if (shade < 1.0) {
+    const s = max(0.05, shade);
+    const r = pow(s, 1.0 - 0.065 * warmth);
+    const g = s;
+    const b = pow(s, 1.0 + 0.115 * warmth);
+    attr.setXYZ(i, r, g, b);
+  } else {
+    const lift = min(1.16, shade);
+    attr.setXYZ(i, lift, lift * (1.0 - 0.008 * warmth), lift * (1.0 - 0.022 * warmth));
+  }
+}
+
+function scaleTubeUVs(geo, uScale, vScale) {
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale);
+  }
+  uv.needsUpdate = true;
+}
 
 // Kids' Suite bed coordinate frame (strictly aligned with Bed_Mattress in kids-furniture.glb):
 // Bed faces East (+X), centered at Z = 6.35:
@@ -153,13 +177,7 @@ function reverseWinding(geo) {
   }
 }
 
-function buildDuvet(group, baseMat) {
-  const cloth = baseMat.clone();
-  cloth.side = THREE.DoubleSide;
-  cloth.vertexColors = true;
-  if ('sheen' in cloth) cloth.sheen = 0.16;
-  cloth.envMapIntensity = baseMat.envMapIntensity;
-
+function buildDuvet(group, cloth, hemCloth) {
   const wSegs = 144;
   const hSegs = 110;
   const geo = new THREE.PlaneGeometry(1, 1, wSegs, hSegs);
@@ -173,19 +191,20 @@ function buildDuvet(group, baseMat) {
     const v = 1.0 - uv.getY(i);
     const p = duvetPoint(u, v);
     position.setXYZ(i, p.x, p.y, p.z);
-    // Clean world-scaled cloth UVs for fine linen weave
-    uv.setXY(i, u * 2.4, v * 1.9);
+    // Physical world-scaled cloth UVs (1.82 m width x 1.31 m length) for isotropic percale weave
+    uv.setXY(i, u * 1.82, v * 1.31);
 
     // Multi-source soft vertex-color contact AO:
     // - front pillow shadow along cuff
-    // - cuff fold tuck shadow groove (v ~ 0.16)
+    // - cuff fold tuck shadow groove (v ~ 0.16) + gentle sunlit rolled cuff crown lift
     // - under-throw blanket contact shadow
     // - lower mattress-to-plinth tuck shadow (Y < 0.46)
-    const cuffShadow = 0.24 * puff((v - 0.162) / 0.032) * (1.0 - ease(abs(p.z - BED_CZ), 0.85, 1.02));
-    const throwOverlap = 0.49 * throwCoverage(u, p.x, 0.046) + 0.12 * throwCoverage(u, p.x, 0.13);
+    const cuffShadow = 0.25 * puff((v - 0.162) / 0.032) * (1.0 - ease(abs(p.z - BED_CZ), 0.85, 1.02));
+    const cuffCrown = 0.045 * puff((v - 0.082) / 0.055) * (1.0 - ease(abs(p.z - BED_CZ), 0.86, 1.06));
+    const throwOverlap = 0.46 * throwCoverage(u, p.x, 0.046) + 0.11 * throwCoverage(u, p.x, 0.13);
     const hemTuck = 0.18 * ease(0.47 - p.y, 0.0, 0.12);
-    const shade = max(0.34, 0.94 - pillowContactShade(p) - cuffShadow - throwOverlap - hemTuck);
-    shading.setXYZ(i, shade, shade, shade);
+    const shade = max(0.36, 0.95 + cuffCrown - pillowContactShade(p) - cuffShadow - throwOverlap - hemTuck);
+    setWarmShade(shading, i, shade, 1.0);
   }
   geo.setAttribute('color', shading);
   geo.computeVertexNormals();
@@ -206,28 +225,23 @@ function buildDuvet(group, baseMat) {
   for (let i = hSegs; i > 0; i -= stepH) edgePts.push(duvetPoint(0, i / hSegs));
   const binding = new THREE.CatmullRomCurve3(edgePts, true);
   const trimGeo = new THREE.TubeGeometry(binding, edgePts.length * 2, 0.0046, 6, true);
-  trimGeo.setAttribute(
-    'color',
-    new THREE.BufferAttribute(new Float32Array(trimGeo.attributes.position.count * 3).fill(0.84), 3)
-  );
-  const trimMesh = new THREE.Mesh(trimGeo, cloth);
+  scaleTubeUVs(trimGeo, 6.2, 0.08);
+  const trimPos = trimGeo.attributes.position;
+  const trimShade = new THREE.BufferAttribute(new Float32Array(trimPos.count * 3), 3);
+  for (let i = 0; i < trimPos.count; i++) {
+    const py = trimPos.getY(i);
+    const hemDrop = 0.16 * ease(0.47 - py, 0.0, 0.12);
+    setWarmShade(trimShade, i, max(0.58, 0.87 - hemDrop), 1.05);
+  }
+  trimGeo.setAttribute('color', trimShade);
+  const trimMesh = new THREE.Mesh(trimGeo, hemCloth);
   trimMesh.name = 'KidsBed_DuvetHem';
   trimMesh.castShadow = true;
   trimMesh.receiveShadow = true;
   group.add(trimMesh);
 }
 
-function buildThrowBlanket(group, baseMat) {
-  const cloth = baseMat.clone();
-  cloth.side = THREE.DoubleSide;
-  cloth.vertexColors = true;
-  cloth.color.set(0x727171);
-  if ('sheen' in cloth) {
-    cloth.sheen = 0.36;
-    cloth.sheenColor.set(0xcac8c3);
-    cloth.sheenRoughness = 0.76;
-  }
-
+function buildThrowBlanket(group, cloth, trimCloth) {
   const wSegs = 144;
   const hSegs = 72;
   const geo = new THREE.PlaneGeometry(1, 1, wSegs, hSegs);
@@ -241,15 +255,17 @@ function buildThrowBlanket(group, baseMat) {
     const v = 1.0 - uv.getY(i);
     const { pos, foldNorm, edge } = throwSample(u, v);
     position.setXYZ(i, pos.x, pos.y, pos.z);
-    uv.setXY(i, u * 2.5, v * 1.15);
+    // Physical cloth aspect ratio (1.95 m across bed x 0.68 m along length) for undistorted wool twill
+    uv.setXY(i, u * 1.95, v * 0.68);
 
-    // Shadow the hollows between the wool ridges and the stitched return.
-    const valleyDarken = (1.0 - foldNorm) * 0.41 * (1.0 - 0.30 * edge);
-    const crestLift = foldNorm * 0.31;
-    const seam = 0.18 * puff((min(v, 1 - v) - 0.028) / 0.010);
-    const edgeDropShade = 0.14 * ease(0.46 - pos.y, 0.0, 0.11);
-    const shade = max(0.35, 0.99 - valleyDarken + crestLift - edgeDropShade - seam);
-    shading.setXYZ(i, shade, shade, shade);
+    // Shadow the hollows between the wool ridges and the stitched return,
+    // lifting sunlit crests smoothly to match the reference marled wool folds.
+    const valleyDarken = (1.0 - foldNorm) * 0.36 * (1.0 - 0.30 * edge);
+    const crestLift = foldNorm * 0.24;
+    const seam = 0.16 * puff((min(v, 1 - v) - 0.028) / 0.010);
+    const edgeDropShade = 0.15 * ease(0.46 - pos.y, 0.0, 0.11);
+    const shade = max(0.42, 0.96 - valleyDarken + crestLift - edgeDropShade - seam);
+    setWarmShade(shading, i, shade, 0.95);
   }
   geo.setAttribute('color', shading);
   geo.computeVertexNormals();
@@ -268,11 +284,16 @@ function buildThrowBlanket(group, baseMat) {
   for (let i = hSegs; i > 0; i -= 2) edgePts.push(throwSample(0, i / hSegs).pos);
   const binding = new THREE.CatmullRomCurve3(edgePts, true);
   const trimGeo = new THREE.TubeGeometry(binding, edgePts.length * 2, 0.0035, 6, true);
-  trimGeo.setAttribute(
-    'color',
-    new THREE.BufferAttribute(new Float32Array(trimGeo.attributes.position.count * 3).fill(0.86), 3)
-  );
-  const trimMesh = new THREE.Mesh(trimGeo, cloth);
+  scaleTubeUVs(trimGeo, 5.2, 0.10);
+  const trimPos = trimGeo.attributes.position;
+  const trimShade = new THREE.BufferAttribute(new Float32Array(trimPos.count * 3), 3);
+  for (let i = 0; i < trimPos.count; i++) {
+    const py = trimPos.getY(i);
+    const drop = 0.14 * ease(0.46 - py, 0.0, 0.11);
+    setWarmShade(trimShade, i, max(0.58, 0.88 - drop), 0.95);
+  }
+  trimGeo.setAttribute('color', trimShade);
+  const trimMesh = new THREE.Mesh(trimGeo, trimCloth);
   trimMesh.name = 'KidsBed_ThrowTrim';
   trimMesh.castShadow = true;
   trimMesh.receiveShadow = true;
@@ -284,7 +305,7 @@ function buildThrowBlanket(group, baseMat) {
 //    Directly inspired by Master Bedroom's src/furniture/pieces.js craftsmanship,
 //    oriented for Kids' Suite bed facing +X (headboard at West X ~ 0.40).
 // ---------------------------------------------------------------------------
-function addPinchedPillow(parent, fabricCache, baseMat, opts) {
+function addPinchedPillow(parent, fabric, opts) {
   const { w, h, d, x, y, z, lean, yaw = 0, tilt = 0, shadeTopY = 0.78, name = 'KidsBed_Pillow' } = opts;
 
   const group = new THREE.Group();
@@ -314,16 +335,7 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
     return pt.sub(group.position).applyQuaternion(toLocal);
   }
 
-  let fabric = fabricCache.get(baseMat);
-  if (!fabric) {
-    fabric = baseMat.clone();
-    fabric.vertexColors = true;
-    if ('sheen' in fabric) fabric.sheen = 0.15;
-    fabric.normalScale.multiplyScalar(1.4);
-    fabricCache.set(baseMat, fabric);
-  }
-
-  function applyContactAO(geo, isWelt = false) {
+  function applyContactAO(geo, isWelt = false, microCrease = null) {
     const p = geo.attributes.position;
     const shades = new THREE.BufferAttribute(new Float32Array(3 * p.count), 3);
     for (let i = 0; i < p.count; i++) {
@@ -334,8 +346,9 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
       const overlap = ease(worldH, shadeTopY - 0.075, shadeTopY + 0.065);
       const baseContact = ease(worldH, MAT_TOP + 0.01, MAT_TOP + 0.14);
       const backShade = 0.88 + 0.12 * ease(lz, -d * 0.45, d * 0.35);
-      const light = (isWelt ? 0.64 : 0.93) * (0.55 + 0.45 * overlap) * (0.48 + 0.52 * baseContact) * backShade;
-      shades.setXYZ(i, light, light, light);
+      const creaseFactor = microCrease ? microCrease[i] : 1.0;
+      const light = (isWelt ? 0.76 : 0.96) * (0.56 + 0.44 * overlap) * (0.50 + 0.50 * baseContact) * backShade * creaseFactor;
+      setWarmShade(shades, i, light, 1.05);
     }
     geo.setAttribute('color', shades);
     const m = new THREE.Mesh(geo, fabric);
@@ -352,6 +365,7 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
     const geo = new THREE.PlaneGeometry(2, 2, segW, segH);
     const p = geo.attributes.position;
     const uvAttr = geo.attributes.uv;
+    const microCrease = new Float32Array(p.count);
 
     for (let i = 0; i < p.count; i++) {
       // Concentrate mesh vertices tightly around the curved return into the pinched seam
@@ -392,6 +406,10 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
       const seamWave = 0.009 * sin(4.0 * u + phase + v) + 0.004 * cos(6.0 * v + phase);
       const depth = d * fill * loft;
 
+      // Subtle micro-occlusion inside pinched seam groove & diagonal tension valleys
+      const valley = max(0.0, -(tension * exp(-a * 1.85) + crease * exp(-b * 1.9)));
+      microCrease[i] = max(0.84, 1.0 - 0.09 * seamInset - 0.075 * min(1.0, valley) + 0.025 * a * b);
+
       // Edge-wrapped textile UVs so linen/bouclé grain wraps naturally around corners
       uvAttr.setXY(
         i,
@@ -412,11 +430,12 @@ function addPinchedPillow(parent, fabricCache, baseMat, opts) {
     }
 
     geo.computeVertexNormals();
-    group.add(applyContactAO(geo, false));
+    group.add(applyContactAO(geo, false, microCrease));
   }
 
   // Sewn perimeter piping cord around pillow seam
   const weltGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, true), 210, 0.0027, 7, true);
+  scaleTubeUVs(weltGeo, 2.0 * (w + h) * 1.4, 0.06);
   group.add(applyContactAO(weltGeo, true));
   parent.add(group);
 }
@@ -428,30 +447,24 @@ export function addKidsBedding(parent, mats) {
   const bedding = new THREE.Group();
   bedding.name = 'KidsSuite_Bedding';
 
-  const duvetMat = mats.duvetMat || mats.mattressMat;
-  const throwMat = mats.throwCharcoalMat || mats.mattressMat;
-  const backMat = mats.pillowTaupeMat || mats.mattressMat;
-  const midMat = mats.pillowMidMat || mats.mattressMat;
-  const frontMat = mats.pillowCreamMat || mats.boucleIvoryMat || mats.mattressMat;
+  const fabrics = createKidsBeddingMaterials(mats);
 
-  buildDuvet(bedding, duvetMat);
-  buildThrowBlanket(bedding, throwMat);
-
-  const fabricCache = new WeakMap();
+  buildDuvet(bedding, fabrics.duvetMat, fabrics.duvetHemMat);
+  buildThrowBlanket(bedding, fabrics.throwMat, fabrics.throwTrimMat);
 
   // Low, overlapping rows with progressively more recline toward the cuff.
   // Vary the two halves slightly as each cushion bears a different load.
   const rows = [
-    { label: 'Back', back: 0.38, front: 0.615, mat: backMat, x: 0.534, y: 0.723, w: 0.82, h: 0.480, d: 0.182,
+    { label: 'Back', back: 0.38, front: 0.615, mat: fabrics.pillowBackMat, x: 0.534, y: 0.723, w: 0.82, h: 0.480, d: 0.182,
       offset: 0.437, lean: 0.50, yaw: 0.048, tilt: 0.042, shadeTopY: 0.91 },
-    { label: 'Mid', back: 0.616, front: 0.79, mat: midMat, x: 0.726, y: 0.704, w: 0.75, h: 0.456, d: 0.172,
+    { label: 'Mid', back: 0.616, front: 0.79, mat: fabrics.pillowMidMat, x: 0.726, y: 0.704, w: 0.75, h: 0.456, d: 0.172,
       offset: 0.398, lean: 0.58, yaw: -0.044, tilt: -0.052, shadeTopY: 0.84 },
-    { label: 'Front', back: 0.791, front: 1.1, mat: frontMat, x: 0.91, y: 0.687, w: 0.574, h: 0.386, d: 0.158,
+    { label: 'Front', back: 0.791, front: 1.1, mat: fabrics.pillowFrontMat, x: 0.91, y: 0.687, w: 0.574, h: 0.386, d: 0.158,
       offset: 0.317, lean: 0.62, yaw: 0.088, tilt: 0.063, shadeTopY: 0.71 },
   ];
   for (const row of rows) {
     for (const [idx, sign] of [-1, 1].entries()) {
-      addPinchedPillow(bedding, fabricCache, row.mat, {
+      addPinchedPillow(bedding, row.mat, {
         ...row, name: `KidsBed_Pillow${row.label}_${idx}`,
         x: row.x + sign * 0.009,
         z: PILLOW_CZ + sign * row.offset,

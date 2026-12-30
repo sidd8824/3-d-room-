@@ -325,12 +325,14 @@ document.querySelectorAll('[data-floor]').forEach((b) => b.onclick = () => {
   document.querySelectorAll('[data-floor]').forEach((x) => x.classList.remove('active'));
   b.classList.add('active');
   mats.setFloorFinish(b.dataset.floor);
+  document.getElementById('finish-floor').textContent = b.textContent.trim();
   markDirty();
 });
 document.querySelectorAll('[data-wall]').forEach((b) => b.onclick = () => {
   document.querySelectorAll('[data-wall]').forEach((x) => x.classList.remove('active'));
   b.classList.add('active');
   mats.setWallFinish(b.dataset.wall);
+  document.getElementById('finish-wall').textContent = b.dataset.wall === 'cream' ? 'Carved ivory plaster' : b.textContent.trim();
   markDirty();
 });
 document.querySelectorAll('[data-quality]').forEach((b) => b.onclick = () => {

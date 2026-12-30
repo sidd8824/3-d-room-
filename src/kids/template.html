@@ -162,6 +162,9 @@
   @media (any-pointer:coarse) { #walk-stick:not([hidden]) { display:grid; place-items:center; } }
   #tour-banner { bottom:74px; text-align:center; pointer-events:none; }
   @media(max-width:640px) { #storage { bottom:180px; width:max-content; max-width:95vw; } }
+  #finishes { margin:10px 0; font-size:12px; line-height:1.5; color:#ded5c7; }
+  #finishes summary { cursor:pointer; color:#f4d99d; padding:7px 0; }
+  #finishes dt { margin-top:9px; color:#fff5e4; font-weight:600; }
 </style>
 </head>
 <body>
@@ -239,6 +242,19 @@
       <span>Design &amp; Lighting Studio</span>
       <button class="panel-close" id="custom-close">&times;</button>
     </div>
+    <details id="finishes">
+      <summary>Materials &amp; finishes</summary>
+      <dl>
+        <dt>Bed wall</dt><dd><span id="finish-wall">Carved ivory plaster</span> over veined marble slabs, with concealed warm lighting.</dd>
+        <dt>Ceiling</dt><dd>Matte plaster, pale oak veneer and polished bronze rings. Recessed downlights and linear air vents.</dd>
+        <dt>Study wall</dt><dd>Fluted walnut, marble niches, linen pinboards and brass trims. Leather writing pads, upholstered chairs and alabaster lamps.</dd>
+        <dt>Window wall</dt><dd>Fine plaster reveals, dark metal sliding frames, sheer linen and velvet curtains.</dd>
+        <dt>Terrace</dt><dd>Honed travertine pavers, textured exterior render, a glass balustrade and a charcoal planter.</dd>
+        <dt>Entry &amp; wardrobes</dt><dd>Walnut panels, smoked glass, brass pulls and leather grips. Marble lobby floor.</dd>
+        <dt>Bed &amp; nightstands</dt><dd>Bouclé upholstery, cotton duvet, linen cushions, wool throw, stone tops and bronze accents.</dd>
+        <dt>Floor</dt><dd><span id="finish-floor">Blond Oak</span> with a bound wool and silk rug.</dd>
+      </dl>
+    </details>
     <div class="cg">
       <div class="cg-label">Render quality</div>
       <div class="swatch-grid tri" role="group">

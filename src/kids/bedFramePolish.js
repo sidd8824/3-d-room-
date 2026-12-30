@@ -366,19 +366,19 @@ export function buildBedFramePolish(suite, mats) {
   group.add(ledRibbon);
   ledMeshes.push(ledRibbon);
 
-  // Ultra-soft warm 2700K floor-wash point lights placed just outside the lower
-  // plinth overhang so both the oak floor and slate-taupe rug edge receive
-  // smooth boutique-hotel floating warmth without clipping the plinth body.
+  // Keep the source behind the lip so the floor catches the spill without
+  // a bright spot on the upholstered face.
+  const washPower = 0.065;
   const washPositions = [
-    { name: 'BedPolish_FloorWash_North', x: 3.16, y: 0.065, z: BED.minZ - 0.028 },
-    { name: 'BedPolish_FloorWash_South', x: 3.16, y: 0.065, z: BED.maxZ + 0.028 },
+    { name: 'BedPolish_FloorWash_North', x: 3.16, y: 0.065, z: BED.minZ + 0.085 },
+    { name: 'BedPolish_FloorWash_South', x: 3.16, y: 0.065, z: BED.maxZ - 0.085 },
   ];
   for (const cfg of washPositions) {
-    const pt = new THREE.PointLight(0xffc878, 0.22, 2.1, 2);
+    const pt = new THREE.PointLight(0xffc878, washPower, 1.1, 1.6);
     pt.name = cfg.name;
     pt.position.set(cfg.x, cfg.y, cfg.z);
     pt.castShadow = false;
-    pt.userData = { baseIntensity: 0.22, circuit: 'bed' };
+    pt.userData = { baseIntensity: washPower, circuit: 'bed' };
     group.add(pt);
     lights.push(pt);
   }

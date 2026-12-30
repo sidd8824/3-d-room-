@@ -130,13 +130,13 @@ function carving(courses, segments, profile, closed = true) {
   const rows = courses * 8;
   for (let i = 0; i <= rows + (closed ? 1 : 0); i++) {
     const r = Math.min(1, i / rows);
-    const ridge = [0, 0.54, 0.82, 0.96, 1, 0.96, 0.85, 0.69][i % 8];
+    const ridge = [0, 0.74, 0.94, 0.99, 1, 0.99, 0.95, 0.84][i % 8];
     for (let j = 0; j < cols; j++) {
       const [u, y, depth, amplitude, spill] = profile(r, j / segments);
       xyz.push(i > rows ? 0.018 : depth + amplitude * ridge, y, NORTH_WALL_LOCAL_Z - u);
       uv.push(u / 1.6, y / 1.6);
-      const ao = 1 - (1 - ridge) * Math.min(0.56, amplitude * 45);
-      shade.push(ao, ao, ao);
+      const ao = 1 - (1 - ridge) * Math.min(0.78, amplitude * 64);
+      shade.push(ao, ao ** 1.13, ao ** 1.28);
       glow.push(spill);
       if (i && j < segments) {
         const a = (i - 1) * cols + j, b = (i - 1) * cols + (j + 1) % cols;
@@ -163,7 +163,7 @@ function comma(r, t) {
   const tail = smooth(y, 0.73, 1.32);
   const roll = smooth(r, 0.966, 1);
   return [u, y, 0.075 + tail * (0.156 - 0.102 * r) - 0.047 * roll,
-    0.020 * smooth(r, 0, 0.17), 1.15 * roll + 0.82 * smooth(r, 0.64, 1) * (1 - v)];
+    0.015 * smooth(r, 0, 0.17), 1.15 * roll + 0.82 * smooth(r, 0.64, 1) * (1 - v)];
 }
 
 function bowl(r, t) {
@@ -172,7 +172,7 @@ function bowl(r, t) {
   const rim = smooth(r, 0.87, 0.98);
   return [3.24 + 1.12 * h + 0.14 * v, 2.49 + 0.43 * v - 0.32 * h,
     0.085 + 0.086 * r * r + 0.029 * rim - 0.116 * smooth(r, 0.955, 1),
-    0.016 * smooth(r, 0, 0.16) * (1 - rim),
+    0.012 * smooth(r, 0, 0.16) * (1 - rim),
     (0.04 + 3.3 * Math.exp(-(((r - 0.925) / 0.030) ** 2))) * (1 - 0.65 * v)];
 }
 

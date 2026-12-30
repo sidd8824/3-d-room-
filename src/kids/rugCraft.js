@@ -5,7 +5,7 @@ import { RUG } from './layout.js';
 const RUG_H = 0.017;
 const BEVEL_R = 0.0082;
 const BEVEL_SEGS = 4;
-const WEAVE_TILE_M = 1.45;
+const WEAVE_TILE_M = 1.12;
 const SHADOW_MARGIN = 0.035;
 const SHADOW_Y = 0.0018;
 
@@ -410,10 +410,10 @@ export function buildPlushRug(suite, mats) {
   const rugBodyMat = mats.rugMat.clone();
   rugBodyMat.map = cloneTiledTexture(mats.rugMat.map, true);
   rugBodyMat.normalMap = cloneTiledTexture(mats.rugMat.normalMap, false);
-  rugBodyMat.normalScale = new THREE.Vector2(0.95, 0.95);
+  rugBodyMat.normalScale = new THREE.Vector2(0.68, 0.68);
   rugBodyMat.roughness = 0.98;
   rugBodyMat.metalness = 0.0;
-  rugBodyMat.sheen = 0.48;
+  rugBodyMat.sheen = 0.34;
   rugBodyMat.sheenRoughness = 0.72;
   rugBodyMat.sheenColor = new THREE.Color(0xe6dfd6);
   rugBodyMat.envMapIntensity = 0.34;

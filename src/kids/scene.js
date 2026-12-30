@@ -1,3 +1,4 @@
+import { projectFinish } from '../finishes.js';
 import { batchDecor } from './performance.js';
 import { refineRelief } from './relief.js';
 import { refineCeiling } from './ceilingDetail.js';
@@ -188,6 +189,11 @@ export function buildKidsSuite(scene, mats, opts = {}) {
   addBox(suite, ENTRY.width, H - ENTRY.height, 0.14, mats.cleanWallMat, ENTRY.hinge - ENTRY.width / 2, (H + ENTRY.height) / 2, D + 0.07);
   // Subtle header closure above window opening
   addBox(suite, WINDOW.right - WINDOW.left, 0.18, 0.14, mats.cleanWallMat, windowCenter, 3.23, -0.07);
+
+  // Maintain the same grain size across piers, jambs and narrow lintels.
+  for (const mesh of suite.children) {
+    if (mesh.material === mats.cleanWallMat) projectFinish(mesh, 2.4);
+  }
 
   // Photorealistic Gurgaon morning penthouse skyline behind the exterior balcony
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(20, 8.8), mats.cityBackdropMat);

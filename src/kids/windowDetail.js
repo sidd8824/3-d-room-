@@ -1048,12 +1048,16 @@ export function buildWindowDetail(suite, backdropGroup, mats) {
   const exteriorPlasterMat = mats.cleanWallMat.clone();
   exteriorPlasterMat.color.setHex(0xd8d0c4);
   exteriorPlasterMat.roughness = 0.91;
+  exteriorPlasterMat.normalScale.setScalar(.30);
   exteriorPlasterMat.envMapIntensity = 0.30;
   exteriorPlasterMat.lightMap = null;
   exteriorPlasterMat.aoMap = null;
 
   const planterMat = new THREE.MeshStandardMaterial({
     color: 0x2c2c2e,
+    normalMap: exteriorPlasterMat.normalMap,
+    normalScale: new THREE.Vector2(.28,.28),
+    roughnessMap: exteriorPlasterMat.roughnessMap,
     roughness: 0.84,
     metalness: 0.05,
     envMapIntensity: 0.34,

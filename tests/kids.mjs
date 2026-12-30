@@ -59,6 +59,19 @@ const furniture = await loadRoomPart('furniture');
 refineRelief(wall, mats);
 refineCeiling(ceiling, mats);
 const bedding = addKidsBedding(furniture, mats);
+const fabrics = new Set();
+bedding.traverse(mesh => {
+  if (!mesh.isMesh) return;
+  const { map, normalMap, roughnessMap } = mesh.material;
+  assert(map && normalMap && roughnessMap, mesh.name + ' is missing a fabric channel');
+  assert.equal(map.colorSpace, THREE.SRGBColorSpace);
+  for (const channel of [normalMap, roughnessMap]) {
+    assert.equal(channel.colorSpace, THREE.NoColorSpace);
+    assert(channel.repeat.equals(map.repeat), mesh.name + ' has misaligned yarn maps');
+  }
+  fabrics.add(map.source);
+});
+assert.equal(fabrics.size, 5, 'Expect distinct duvet, throw and three pillow weaves');
 dressFurniture(furniture, bedding);
 fitBed(furniture);
 furniture.updateMatrixWorld(true);
@@ -71,6 +84,10 @@ for (const part of [wall, ceiling, furniture, bedding]) {
   });
 }
 const box = mesh => new THREE.Box3().setFromObject(mesh);
+// Only the plinth of the old nightstand trim should remain below the new drawers.
+const trim = furniture.getObjectByName('Nightstand_Seams').geometry;
+assert(trim.index.count > 0);
+assert(trim.index.array.every(i => trim.attributes.position.getY(i) < .225));
 const bed = box(furniture.getObjectByName('Bed_Plinth'));
 const linens = box(bedding);
 for (const axis of ['x','z']) for (const edge of ['min','max']) {

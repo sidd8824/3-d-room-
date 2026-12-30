@@ -536,10 +536,10 @@ function buildMillworkHardware(spec, brassMat, bronzeMat) {
   // Hairline brushed champagne-brass vertical seam inlays aligned with Nightstand_Seams
   for (const sz of spec.seamsZ) {
     const inlay = new THREE.Mesh(
-      new RoundedBoxGeometry(0.0024, 0.268, 0.0016, 1, 0.0003),
+      new RoundedBoxGeometry(0.0024, 0.268, 0.0034, 1, 0.0003),
       brassMat
     );
-    inlay.position.set(frontX - 0.0011, 0.365, sz);
+    inlay.position.set(frontX - 0.0018, 0.365, sz);
     g.add(inlay);
   }
 
