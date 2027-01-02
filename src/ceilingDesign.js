@@ -45,7 +45,7 @@ export function installCustomBedroomCeiling(ceilingGroup, mats, addBox, addDownl
     roughness: 0.90,
     metalness: 0.0,
     aoMap,
-    aoMapIntensity: 0.85,
+    aoMapIntensity: 0.94,
     emissive: new THREE.Color(0xffdfa6),
     emissiveMap: coveMap,
     emissiveIntensity: 1.35,
@@ -87,19 +87,25 @@ export function installCustomBedroomCeiling(ceilingGroup, mats, addBox, addDownl
   ceilingGroup.add(root);
 
   // Restore exact original 2-light ceiling shader budget, lowered cleanly to avoid ceiling hotspots
-  addCircuitLight('chandelier', 0xffe4bc, 1.35, 10.5, 1.8, 2.35, 2.42, 2.85, ceilingGroup);
-  addCircuitLight('coves', 0xffda9e, 0.75, 7.8, 1.9, 2.15, 2.55, 3.35, ceilingGroup);
+  addCircuitLight('chandelier', 0xffe4bc, 1.15, 10.5, 1.85, 2.35, 2.42, 2.85, ceilingGroup);
+  addCircuitLight('coves', 0xffd292, 0.72, 7.8, 1.9, 2.15, 2.55, 3.35, ceilingGroup);
 
   let chandelierOn = true;
   let coveOn = true;
-  let lastBoost = 1.0;
+  let chandelierBoost = 1.0;
+  let coveBoost = 1.0;
 
   function syncCeilingGlow() {
     const active = chandelierOn || coveOn;
-    const scale = active ? Math.max(0.75, lastBoost) * (chandelierOn && coveOn ? 1.0 : 0.65) : 0.0;
-    plasterMat.emissiveIntensity = 1.35 * scale;
+    const activeBoost = chandelierOn && coveOn
+      ? coveBoost * 0.72 + chandelierBoost * 0.28
+      : coveOn
+        ? coveBoost * 0.72
+        : chandelierBoost * 0.52;
+    const scale = active ? Math.max(0.22, activeBoost) : 0.0;
+    plasterMat.emissiveIntensity = 1.32 * scale;
     if (active) {
-      ledMat.color.setRGB(2.4 * scale, 1.72 * scale, 0.86 * scale);
+      ledMat.color.setRGB(2.35 * scale, 1.66 * scale, 0.80 * scale);
     } else {
       ledMat.color.setHex(0x50463b);
     }
@@ -108,12 +114,12 @@ export function installCustomBedroomCeiling(ceilingGroup, mats, addBox, addDownl
   return {
     setChandelierVisual(on, moodBoost = 1.0) {
       chandelierOn = on;
-      lastBoost = moodBoost;
+      chandelierBoost = moodBoost;
       syncCeilingGlow();
     },
     setCoveVisual(on, moodBoost = 1.0) {
       coveOn = on;
-      lastBoost = moodBoost;
+      coveBoost = moodBoost;
       syncCeilingGlow();
     },
   };

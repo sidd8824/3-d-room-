@@ -230,9 +230,10 @@ function synthesizeThrowMaps(aniso) {
 
       const isWarp = warpH >= weftH;
       const hTop = isWarp ? warpH : weftH;
-      // Soft plush brushed-wool cavity (no harsh wicker holes)
+      // Soft plush brushed-wool cavity (no harsh wicker holes); keep high-freq fuzz
+      // mostly in albedo/roughness so normal derivatives stay smooth and shimmer-free.
       const gap = clamp01((hTop - 0.24) / 0.66);
-      const hVal = clamp01(hTop * 0.72 + 0.12 * (mid + 0.5) + 0.10 * (nap + 0.5) + 0.06 * (fuzz + 0.5));
+      const hVal = clamp01(hTop * 0.72 + 0.16 * (mid + 0.5) + 0.10 * (nap + 0.5) + 0.02 * (fuzz + 0.5));
 
       const tone = isWarp
         ? warpTone[wi] + wSlub * 0.16
@@ -240,7 +241,7 @@ function synthesizeThrowMaps(aniso) {
       const warm = isWarp ? warpWarm[wi] : weftWarm[hi] + 0.02;
 
       // Brushed cashmere-wool marl flecks & soft organic tonal clouding
-      const fleck = (nap > 0.30 ? (nap - 0.30) * 0.65 : nap * 0.14) + fuzz * 0.14;
+      const fleck = (nap > 0.30 ? (nap - 0.30) * 0.55 : nap * 0.12) + fuzz * 0.10;
       const cavityAO = 0.76 + 0.24 * gap;
       const shade = cavityAO * (1.0 + tone + fleck + macro * 0.11 + mid * 0.08);
 
@@ -253,8 +254,8 @@ function synthesizeThrowMaps(aniso) {
       albedo[idx + 2] = clampByte(baseB * shade * (1.0 - warm * 0.28));
       albedo[idx + 3] = 255;
 
-      // Plush wool roughness: 0.84 on raised nap crowns to 0.98 in weave valleys
-      const rVal = clamp01(0.97 - 0.12 * gap - 0.04 * (nap + 0.5));
+      // Plush wool-cashmere roughness: 0.79 on brushed nap crowns to 0.97 in valleys
+      const rVal = clamp01(0.97 - 0.15 * gap - 0.03 * (nap + 0.5));
       const rb = clampByte(rVal * 255);
       rough[idx] = rb;
       rough[idx + 1] = rb;
@@ -263,7 +264,7 @@ function synthesizeThrowMaps(aniso) {
     }
   }
 
-  const normalData = buildNormalData(height, 3.6);
+  const normalData = buildNormalData(height, 2.9);
   const rx = 4.2;
   const ry = 4.2;
   return {
@@ -313,8 +314,8 @@ function synthesizeDuvetMaps(aniso) {
       const wSlub = sampleYarnSlub(warpSlub, 16, wi, v);
       const hSlub = sampleYarnSlub(weftSlub, 16, hi, u);
 
-      const warpH = warpProf * (warpOnTop ? 0.88 : 0.44) + 0.045 * wSlub * warpProf;
-      const weftH = weftProf * (!warpOnTop ? 0.88 : 0.44) + 0.045 * hSlub * weftProf;
+      const warpH = warpProf * (warpOnTop ? 0.84 : 0.50) + 0.04 * wSlub * warpProf;
+      const weftH = weftProf * (!warpOnTop ? 0.84 : 0.50) + 0.04 * hSlub * weftProf;
 
       const topH = max(warpH, weftH);
       const slub = warpH >= weftH ? wSlub : hSlub;
@@ -324,9 +325,9 @@ function synthesizeDuvetMaps(aniso) {
       const wave2 = samplePeriodic(clothWave2, 16, u, v) - 0.5;
       const fiber = samplePeriodic(microFiber, 64, u, v) - 0.5;
 
-      const hVal = clamp01(0.45 * topH + 0.28 * (wave1 + 0.5) + 0.14 * (wave2 + 0.5) + 0.05 * fiber);
-      const cavity = 0.905 + 0.095 * clamp01(topH);
-      const shade = cavity * (1.0 + slub * 0.042 + wave1 * 0.032 + wave2 * 0.022 + fiber * 0.018);
+      const hVal = clamp01(0.38 * topH + 0.34 * (wave1 + 0.5) + 0.18 * (wave2 + 0.5) + 0.03 * fiber);
+      const cavity = 0.91 + 0.09 * clamp01(topH);
+      const shade = cavity * (1.0 + slub * 0.038 + wave1 * 0.034 + wave2 * 0.024 + fiber * 0.014);
 
       const pIdx = (y << SHIFT) + x;
       height[pIdx] = hVal;
@@ -339,8 +340,8 @@ function synthesizeDuvetMaps(aniso) {
       albedo[idx + 2] = clampByte(baseB * shade * (1.0 - grooveWarm));
       albedo[idx + 3] = 255;
 
-      // Crisp satin-matte cotton percale: 0.80 on crowns, 0.93 in micro-pores
-      const rVal = clamp01(0.92 - 0.11 * clamp01(topH) + 0.03 * wave2 + 0.02 * fiber);
+      // Crisp satin-matte cotton percale: 0.75 on crowns, 0.93 in micro-pores
+      const rVal = clamp01(0.92 - 0.15 * clamp01(topH) + 0.03 * wave2 + 0.015 * fiber);
       const rb = clampByte(rVal * 255);
       rough[idx] = rb;
       rough[idx + 1] = rb;
@@ -349,7 +350,7 @@ function synthesizeDuvetMaps(aniso) {
     }
   }
 
-  const normalData = buildNormalData(height, 2.5);
+  const normalData = buildNormalData(height, 2.2);
   const rx = 4.6;
   const ry = 4.6;
   return {
@@ -411,12 +412,12 @@ function synthesizeLinenMaps(cfg, aniso) {
       const midVal = samplePeriodic(mid, 24, u, v) - 0.5;
       const gVal = samplePeriodic(grain, 96, u, v) - 0.5;
 
-      const hVal = clamp01(topH * 0.78 + 0.10 * (midVal + 0.5) + 0.07 * (gVal + 0.5) + 0.05 * (mVal + 0.5));
-      const cavity = 0.84 + 0.16 * clamp01((topH - 0.25) / 0.65);
+      const hVal = clamp01(topH * 0.74 + 0.14 * (midVal + 0.5) + 0.03 * (gVal + 0.5) + 0.09 * (mVal + 0.5));
+      const cavity = 0.85 + 0.15 * clamp01((topH - 0.25) / 0.65);
       const slubTone = isWarp
-        ? warpTint[wi] + wSlub * 0.14
-        : weftTint[hi] + hSlub * 0.17;
-      const shade = cavity * (1.0 + slubTone + mVal * 0.06 + midVal * 0.04 + gVal * 0.04);
+        ? warpTint[wi] + wSlub * 0.13
+        : weftTint[hi] + hSlub * 0.16;
+      const shade = cavity * (1.0 + slubTone + mVal * 0.06 + midVal * 0.04 + gVal * 0.028);
 
       const pIdx = (y << SHIFT) + x;
       height[pIdx] = hVal;
@@ -428,7 +429,8 @@ function synthesizeLinenMaps(cfg, aniso) {
       albedo[idx + 2] = clampByte(baseRGB[2] * shade * (1.0 - warmShift));
       albedo[idx + 3] = 255;
 
-      const rVal = clamp01(0.95 - 0.10 * clamp01(topH) + 0.03 * gVal);
+      // Subtle flax luster on raised slub crowns (0.78) to dry matte troughs (0.95)
+      const rVal = clamp01(0.95 - 0.14 * clamp01(topH) + 0.02 * gVal);
       const rb = clampByte(rVal * 255);
       rough[idx] = rb;
       rough[idx + 1] = rb;
@@ -496,9 +498,9 @@ function synthesizeFrontBoucleLinenMaps(aniso) {
       const weftH = weftProf * ((!warpOnTop ? 0.85 : 0.46) + 0.11 * hSlub);
       const topH = max(warpH, weftH);
 
-      const hVal = clamp01(topH * 0.72 + nub * 0.44 + (loopRaw - 0.5) * 0.14 + mVal * 0.05);
-      const cavity = 0.85 + 0.15 * clamp01((topH - 0.24) / 0.64);
-      const shade = cavity * (1.0 + (warpH >= weftH ? wSlub : hSlub) * 0.09 + nub * 0.13 + (loopRaw - 0.5) * 0.055 + mVal * 0.045);
+      const hVal = clamp01(topH * 0.68 + nub * 0.48 + (loopRaw - 0.5) * 0.06 + mVal * 0.07);
+      const cavity = 0.86 + 0.14 * clamp01((topH - 0.24) / 0.64);
+      const shade = cavity * (1.0 + (warpH >= weftH ? wSlub : hSlub) * 0.08 + nub * 0.13 + (loopRaw - 0.5) * 0.038 + mVal * 0.045);
 
       const pIdx = (y << SHIFT) + x;
       height[pIdx] = hVal;
@@ -510,7 +512,7 @@ function synthesizeFrontBoucleLinenMaps(aniso) {
       albedo[idx + 2] = clampByte(baseB * shade * (1.0 - creviceWarm));
       albedo[idx + 3] = 255;
 
-      const rVal = clamp01(0.96 - 0.09 * clamp01(topH + nub * 0.5));
+      const rVal = clamp01(0.96 - 0.13 * clamp01(topH + nub * 0.5));
       const rb = clampByte(rVal * 255);
       rough[idx] = rb;
       rough[idx + 1] = rb;
@@ -519,7 +521,7 @@ function synthesizeFrontBoucleLinenMaps(aniso) {
     }
   }
 
-  const normalData = buildNormalData(height, 3.4);
+  const normalData = buildNormalData(height, 2.85);
   const rep = 3.0;
   return {
     map: makeDataTex(albedo, true, rep, rep, aniso),
@@ -541,17 +543,17 @@ function getFabricTextureSets(aniso) {
     duvetPercale: synthesizeDuvetMaps(clampedAniso),
     pillowBackLinen: synthesizeLinenMaps({
       baseRGB: [160, 143, 122], // Warm toasted mocha-taupe flax linen
-      contrast: 0.19,
+      contrast: 0.18,
       repeat: 2.8,
       seed: 3109,
-      normalStrength: 3.1,
+      normalStrength: 2.6,
     }, clampedAniso),
     pillowMidLinen: synthesizeLinenMaps({
       baseRGB: [197, 185, 168], // Warm sandy-oatmeal woven linen
-      contrast: 0.15,
+      contrast: 0.14,
       repeat: 3.2,
       seed: 4111,
-      normalStrength: 2.7,
+      normalStrength: 2.3,
     }, clampedAniso),
     pillowFrontBoucle: synthesizeFrontBoucleLinenMaps(clampedAniso),
   };
@@ -567,14 +569,15 @@ export function createKidsBeddingMaterials(mats) {
   const duvetMat = new THREE.MeshPhysicalMaterial({
     map: sets.duvetPercale.map,
     normalMap: sets.duvetPercale.normalMap,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.36, 0.36),
     roughnessMap: sets.duvetPercale.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     color: 0xfbf7f0,
-    sheen: 0.34,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(0xfff9ee),
+    specularIntensity: 0.38,
+    sheen: 0.42,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(0xfff7ea),
     envMapIntensity: envBase,
     vertexColors: true,
     side: THREE.DoubleSide,
@@ -584,7 +587,7 @@ export function createKidsBeddingMaterials(mats) {
   duvetHemMat.map = cloneRepeat(sets.duvetPercale.map, 3.8, 3.8);
   duvetHemMat.normalMap = cloneRepeat(sets.duvetPercale.normalMap, 3.8, 3.8);
   duvetHemMat.roughnessMap = cloneRepeat(sets.duvetPercale.roughnessMap, 3.8, 3.8);
-  duvetHemMat.normalScale = new THREE.Vector2(0.48, 0.48);
+  duvetHemMat.normalScale = new THREE.Vector2(0.42, 0.42);
   duvetHemMat.color.setHex(0xf2eae0);
   duvetHemMat.side = THREE.FrontSide;
 
@@ -592,14 +595,15 @@ export function createKidsBeddingMaterials(mats) {
   const throwMat = new THREE.MeshPhysicalMaterial({
     map: sets.throwWool.map,
     normalMap: sets.throwWool.normalMap,
-    normalScale: new THREE.Vector2(0.86, 0.86),
+    normalScale: new THREE.Vector2(0.64, 0.64),
     roughnessMap: sets.throwWool.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     color: 0xf7f2eb,
-    sheen: 0.58,
-    sheenRoughness: 0.68,
-    sheenColor: new THREE.Color(0xdad1c4),
+    specularIntensity: 0.34,
+    sheen: 0.64,
+    sheenRoughness: 0.64,
+    sheenColor: new THREE.Color(0xdfd5c7),
     envMapIntensity: 0.42,
     vertexColors: true,
     side: THREE.DoubleSide,
@@ -609,23 +613,24 @@ export function createKidsBeddingMaterials(mats) {
   throwTrimMat.map = cloneRepeat(sets.throwWool.map, 5.2, 5.2);
   throwTrimMat.normalMap = cloneRepeat(sets.throwWool.normalMap, 5.2, 5.2);
   throwTrimMat.roughnessMap = cloneRepeat(sets.throwWool.roughnessMap, 5.2, 5.2);
-  throwTrimMat.normalScale = new THREE.Vector2(0.92, 0.92);
+  throwTrimMat.normalScale = new THREE.Vector2(0.70, 0.70);
   throwTrimMat.color.setHex(0xe8e1d7);
-  throwTrimMat.sheen = 0.48;
+  throwTrimMat.sheen = 0.54;
   throwTrimMat.side = THREE.FrontSide;
 
   // 3. Three distinct pillow upholstery fabrics (Back, Mid, Front)
   const pillowBackMat = new THREE.MeshPhysicalMaterial({
     map: sets.pillowBackLinen.map,
     normalMap: sets.pillowBackLinen.normalMap,
-    normalScale: new THREE.Vector2(0.62, 0.62),
+    normalScale: new THREE.Vector2(0.50, 0.50),
     roughnessMap: sets.pillowBackLinen.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     color: 0xf8f3ec,
-    sheen: 0.38,
-    sheenRoughness: 0.76,
-    sheenColor: new THREE.Color(0xdfd1be),
+    specularIntensity: 0.36,
+    sheen: 0.48,
+    sheenRoughness: 0.70,
+    sheenColor: new THREE.Color(0xe2d4c1),
     envMapIntensity: 0.40,
     vertexColors: true,
   });
@@ -633,14 +638,15 @@ export function createKidsBeddingMaterials(mats) {
   const pillowMidMat = new THREE.MeshPhysicalMaterial({
     map: sets.pillowMidLinen.map,
     normalMap: sets.pillowMidLinen.normalMap,
-    normalScale: new THREE.Vector2(0.54, 0.54),
+    normalScale: new THREE.Vector2(0.45, 0.45),
     roughnessMap: sets.pillowMidLinen.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     color: 0xfaf6f0,
-    sheen: 0.40,
-    sheenRoughness: 0.74,
-    sheenColor: new THREE.Color(0xf1e8da),
+    specularIntensity: 0.36,
+    sheen: 0.46,
+    sheenRoughness: 0.70,
+    sheenColor: new THREE.Color(0xf3ebde),
     envMapIntensity: 0.40,
     vertexColors: true,
   });
@@ -648,14 +654,15 @@ export function createKidsBeddingMaterials(mats) {
   const pillowFrontMat = new THREE.MeshPhysicalMaterial({
     map: sets.pillowFrontBoucle.map,
     normalMap: sets.pillowFrontBoucle.normalMap,
-    normalScale: new THREE.Vector2(0.62, 0.62),
+    normalScale: new THREE.Vector2(0.50, 0.50),
     roughnessMap: sets.pillowFrontBoucle.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
     color: 0xfbf8f2,
-    sheen: 0.46,
-    sheenRoughness: 0.70,
-    sheenColor: new THREE.Color(0xfaf4ea),
+    specularIntensity: 0.34,
+    sheen: 0.56,
+    sheenRoughness: 0.64,
+    sheenColor: new THREE.Color(0xfbf5ec),
     envMapIntensity: 0.40,
     vertexColors: true,
   });

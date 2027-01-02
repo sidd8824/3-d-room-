@@ -14,23 +14,32 @@ linen.flipY = wool.flipY = false;
 
 export function installBounce(ensemble, floorMaterial, rug) {
   floorMaterial.lightMap = ground;
+  floorMaterial.aoMapIntensity = 0.94;
   rug.lightMap = ground.clone();
   rug.lightMap.repeat.copy(rug.aoMap.repeat);
   rug.lightMap.offset.copy(rug.aoMap.offset);
-  const surfaces = [floorMaterial, rug];
+  rug.aoMapIntensity = 1.0;
+  // Weight diffuse bounce by surface reflectance so cream textiles hold crisp fold
+  // modeling and furniture contact occlusion stays anchored on the rug.
+  const surfaces = [
+    { mat: floorMaterial, weight: 1.72 },
+    { mat: rug, weight: 1.46 },
+  ];
   ensemble.traverse(mesh => {
     if (!mesh.isMesh || !mesh.userData.bounce) return;
     mesh.material = mesh.material.clone(); // binding uses its own UVs
-    mesh.material.lightMap = mesh.userData.bounce === 'duvet' ? linen : wool;
-    surfaces.push(mesh.material);
+    const isDuvet = mesh.userData.bounce === 'duvet';
+    mesh.material.lightMap = isDuvet ? linen : wool;
+    surfaces.push({ mat: mesh.material, weight: isDuvet ? 1.54 : 1.72 });
   });
   return daylight => {
-    for (const mat of surfaces) mat.lightMapIntensity = 1.95 * daylight;
+    for (const { mat, weight } of surfaces) mat.lightMapIntensity = weight * daylight;
   };
 }
 
 // Cycles receivers use metre-based UVs independent of each repeating finish.
 const shellMaps = await Promise.all([ceiling,west,south,east].map(url=>loader.loadAsync(url)));
+const shellWeights = [1.38, 1.56, 1.26, 1.46]; // ceiling, west, south (deepest falloff), east feature wall
 for(const map of shellMaps) map.channel=1;
 export function installShellBounce(suite,roof,westWall,mats) {
   const surfaces=new Map();
@@ -66,8 +75,11 @@ export function installShellBounce(suite,roof,westWall,mats) {
   }
   for(const mesh of westWall.children) if(mesh.material===mats.wallPlasterMat) bind(mesh,1);
   return daylight=>{
-    for(const variants of surfaces.values()) for(const m of variants.values()) {
-      m.lightMapIntensity=1.65*daylight;
-    }
+    shellMaps.forEach((map, index) => {
+      const variants = surfaces.get(map);
+      if (!variants) return;
+      const intensity = shellWeights[index] * daylight;
+      for (const m of variants.values()) m.lightMapIntensity = intensity;
+    });
   };
 }

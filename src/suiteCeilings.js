@@ -201,12 +201,12 @@ export function fitCeilings(parent, m) {
 
   return {
     syncGlow(covesOn, chandelierOn, moodBoost = 1.0) {
-      const cScale = covesOn ? Math.max(0.82, moodBoost) : 0.0;
-      const bScale = (chandelierOn || covesOn) ? Math.max(0.82, moodBoost) : 0.0;
-      dressPlasterMat.emissiveIntensity = 1.38 * cScale;
-      if (covesOn) dressLedMat.color.setRGB(2.4 * cScale, 1.72 * cScale, 0.86 * cScale);
+      const cScale = covesOn ? Math.max(0.28, moodBoost) : 0.0;
+      const bScale = (chandelierOn || covesOn) ? Math.max(0.32, moodBoost) : 0.0;
+      dressPlasterMat.emissiveIntensity = 1.35 * cScale;
+      if (covesOn) dressLedMat.color.setRGB(2.35 * cScale, 1.66 * cScale, 0.80 * cScale);
       else dressLedMat.color.setHex(0x50463b);
-      butterflyCrystalMat.emissiveIntensity = 1.25 * bScale;
+      butterflyCrystalMat.emissiveIntensity = 1.22 * bScale;
       butterflyCrystalMat.color.setHex((chandelierOn || covesOn) ? 0xfff3dd : 0xd8d0c4);
     },
   };

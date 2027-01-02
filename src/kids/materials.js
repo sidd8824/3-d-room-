@@ -33,6 +33,62 @@ function repeatTex(tex, rx, ry, srgb = false, aniso = 8) {
   return t;
 }
 
+// Smooth, low-contrast roughness map derived once from marble albedo luminance:
+// pure calcite stays sleeker while mineral veins read subtly more matte/honed.
+function buildMarbleRoughnessMap(sourceTex, minRough, maxRough, aniso) {
+  try {
+    const img = sourceTex?.image;
+    if (!img || !img.width || !img.height) return null;
+    const small = 64;
+    const size = 256;
+    const tmp = document.createElement('canvas');
+    tmp.width = tmp.height = small;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    if (!tctx) return null;
+    tctx.drawImage(img, 0, 0, small, small);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // Band-limit veins via smooth 64->256 upscale to prevent grazing shimmer.
+    ctx.drawImage(tmp, 0, 0, size, size);
+
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const d = imgData.data;
+    let maxLuma = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+      if (l > maxLuma) maxLuma = l;
+    }
+    const hi = Math.max(0.75, maxLuma * 0.98);
+    const span = maxRough - minRough;
+    for (let i = 0; i < d.length; i += 4) {
+      const luma = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+      const vein = Math.min(1, Math.max(0, (hi - luma) / 0.38));
+      const r = Math.round((minRough + vein * vein * span) * 255);
+      d[i] = d[i + 1] = d[i + 2] = r;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1.0, 1.0);
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, aniso);
+    tex.needsUpdate = true;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
 export async function createKidsMaterials(maxAniso = 8) {
   const [
     marbleRaw,
@@ -100,8 +156,10 @@ export async function createKidsMaterials(maxAniso = 8) {
   kidsOakColRaw.colorSpace = THREE.SRGBColorSpace;
   radialColRaw.colorSpace = THREE.SRGBColorSpace;
 
-  // Crisp cool alabaster-white Statuario/Calacatta marble
+  // Crisp cool alabaster-white Statuario/Calacatta marble with smooth vein-driven roughness
   const marbleMap = repeatTex(marbleRaw, 1.0, 1.0, true, maxAniso);
+  const marbleWallRgh = buildMarbleRoughnessMap(marbleRaw, 0.30, 0.46, maxAniso);
+  const marblePolishRgh = buildMarbleRoughnessMap(marbleRaw, 0.17, 0.31, maxAniso);
 
   // Pale honey-blond wide-plank European oak flooring (wide planks running North-South)
   // Ten boards and two lengths per tile give 21 cm by 1.52 m planks.
@@ -112,6 +170,7 @@ export async function createKidsMaterials(maxAniso = 8) {
   // Continuous veneer scan keeps flooring joints out of the ceiling.
   const ceilOakCol = repeatTex(oakPBR.map, 1.1, 1.1, true, maxAniso);
   const ceilOakNrm = repeatTex(oakPBR.normalMap, 1.1, 1.1, false, maxAniso);
+  const ceilOakRgh = repeatTex(oakPBR.roughnessMap, 1.1, 1.1, false, maxAniso);
 
   // Straight-grain quarter-sawn European dark walnut photo texture
   walnutPhotoRaw.colorSpace = THREE.SRGBColorSpace;
@@ -140,15 +199,20 @@ export async function createKidsMaterials(maxAniso = 8) {
   const linenRgh = repeatTex(linenPBR.roughnessMap, 3.2, 3.2, false, maxAniso);
 
   // Floor & rugs use exact 14'7"x20'0" procedural contact AO from floorDetail.js + live N8AO
-  const floorMat = new THREE.MeshStandardMaterial({
+  // Subtle oiled clearcoat lets grazing morning/golden light trace planks naturally.
+  const floorMat = new THREE.MeshPhysicalMaterial({
     map: blondOakCol,
     normalMap: blondOakNrm,
-    normalScale: new THREE.Vector2(0.33, 0.33),
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: blondOakRgh,
-    roughness: 0.95,
+    roughness: 0.90,
     metalness: 0.0,
     color: 0xf7ebda,
-    envMapIntensity: 0.68,
+    ior: 1.50,
+    specularIntensity: 0.62,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.78,
   });
 
   // 2. HERO SCULPTED TOPOGRAPHIC CONTOUR WALL (Rich warm architectural relief contrast + golden LED glow)
@@ -161,15 +225,15 @@ export async function createKidsMaterials(maxAniso = 8) {
     map: chalk,
     roughnessMap: chalkRoughness,
     normalMap: chalkNormal,
-    normalScale: new THREE.Vector2(0.23, 0.23),
-    roughness: 0.80,
+    normalScale: new THREE.Vector2(0.21, 0.21),
+    roughness: 0.82,
     metalness: 0.0,
     aoMap: wallAoMap,
     aoMapIntensity: 1.25,
     emissive: new THREE.Color(0xffbe66),
     emissiveMap: wallGlowMap,
     emissiveIntensity: 0.92,
-    envMapIntensity: 0.32,
+    envMapIntensity: 0.34,
     side: THREE.DoubleSide,
   });
 
@@ -179,15 +243,15 @@ export async function createKidsMaterials(maxAniso = 8) {
     map: chalk,
     roughnessMap: chalkRoughness,
     normalMap: chalkNormal,
-    normalScale: new THREE.Vector2(0.18, 0.18),
-    roughness: 0.85,
+    normalScale: new THREE.Vector2(0.17, 0.17),
+    roughness: 0.86,
     metalness: 0.0,
     aoMap: wallAoMap,
     aoMapIntensity: 1.15,
     emissive: new THREE.Color(0xffc672),
     emissiveMap: wallGlowMap,
     emissiveIntensity: 0.72,
-    envMapIntensity: 0.30,
+    envMapIntensity: 0.32,
     side: THREE.DoubleSide,
   });
 
@@ -195,16 +259,19 @@ export async function createKidsMaterials(maxAniso = 8) {
   const marbleWallMat = new THREE.MeshPhysicalMaterial({
     map: marbleMap,
     color: 0xfff7e9,
-    roughness: 0.39,
-    metalness: 0,
-    clearcoat: 0.13,
-    clearcoatRoughness: 0.34,
+    roughnessMap: marbleWallRgh,
+    roughness: marbleWallRgh ? 1.0 : 0.38,
+    metalness: 0.0,
+    ior: 1.54,
+    specularIntensity: 0.85,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.28,
     aoMap: wallAoMap,
     aoMapIntensity: 0.55,
     emissive: new THREE.Color(0xffca7a),
     emissiveMap: wallGlowMap,
     emissiveIntensity: 1.15,
-    envMapIntensity: 0.78,
+    envMapIntensity: 0.86,
   });
 
   // Clean architectural matte warm-cream South media & entry wall (with Cycles GI bounce)
@@ -225,25 +292,33 @@ export async function createKidsMaterials(maxAniso = 8) {
   const southMarbleMat = new THREE.MeshPhysicalMaterial({
     map: marbleMap,
     color: 0xf8f6f2,
-    roughness: 0.24,
-    metalness: 0.02,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.26,
+    roughnessMap: marblePolishRgh,
+    roughness: marblePolishRgh ? 1.0 : 0.22,
+    metalness: 0.0,
+    ior: 1.55,
+    specularIntensity: 0.90,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.19,
     lightMap: southBounceMap,
     lightMapIntensity: 1.15,
-    envMapIntensity: 0.75,
+    envMapIntensity: 0.92,
   });
 
   // Warm refined architectural walnut — straight-grain quarter-sawn European dark walnut
-  const walnutMat = new THREE.MeshStandardMaterial({
+  // Hand-rubbed satin clearcoat over open-pore veneer responds cleanly to raking light.
+  const walnutMat = new THREE.MeshPhysicalMaterial({
     map: walnutCol,
     normalMap: walnutNrm,
-    normalScale: new THREE.Vector2(0.34, 0.34),
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: walnutRgh,
-    roughness: 0.62,
-    metalness: 0.02,
+    roughness: 0.66,
+    metalness: 0.0,
     color: 0xc29e7d,
-    envMapIntensity: 0.72,
+    ior: 1.51,
+    specularIntensity: 0.72,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.32,
+    envMapIntensity: 0.80,
   });
 
   // 3. TWIN-RING SCULPTURAL CEILING & ALCOVE S-RIBBONS (64 spp Cycles Cove & AO on UV1)
@@ -281,8 +356,9 @@ export async function createKidsMaterials(maxAniso = 8) {
   const ceilingWoodMat = new THREE.MeshStandardMaterial({
     map: ceilOakCol,
     normalMap: ceilOakNrm,
-    normalScale: new THREE.Vector2(0.24, 0.24),
-    roughness: 0.68,
+    normalScale: new THREE.Vector2(0.20, 0.20),
+    roughnessMap: ceilOakRgh,
+    roughness: 0.86,
     metalness: 0.0,
     color: 0xf4e8d4,
     aoMap: ceilAoMap,
@@ -290,7 +366,7 @@ export async function createKidsMaterials(maxAniso = 8) {
     emissive: new THREE.Color(0xffd690),
     emissiveMap: ceilCoveMap,
     emissiveIntensity: 1.12,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.46,
   });
 
   // Iconic multi-tiered sculpted alcove S-ribbon plaster
@@ -310,26 +386,30 @@ export async function createKidsMaterials(maxAniso = 8) {
   });
 
   // Razor-sharp mirror-polished dark-tinted champagne-chrome rings for nested ceiling drums
+  const chromeMirrorRimBaseEnv = 2.35;
   const chromeMirrorRimMat = new THREE.MeshStandardMaterial({
     color: 0xd9c5a6,
-    metalness: 0.98,
-    roughness: 0.08,
-    envMapIntensity: 2.25,
+    metalness: 1.0,
+    roughness: 0.07,
+    envMapIntensity: chromeMirrorRimBaseEnv,
   });
 
-  // Brushed champagne-gold architectural metal (wardrobe frames, brass desk lamp, hardware)
+  // Brushed champagne-brass architectural metal (wardrobe frames, brass desk lamp, hardware)
+  const champagneChromeBaseEnv = 1.75;
   const champagneChromeMat = new THREE.MeshStandardMaterial({
-    color: 0xdcc296,
-    metalness: 0.92,
-    roughness: 0.24,
-    envMapIntensity: 1.55,
+    color: 0xdec090,
+    metalness: 0.97,
+    roughness: 0.22,
+    envMapIntensity: champagneChromeBaseEnv,
   });
 
+  // Oil-rubbed architectural dark bronze (warm oxide undertones stay readable in dim moods)
+  const darkBronzeBaseEnv = 1.38;
   const darkBronzeMat = new THREE.MeshStandardMaterial({
-    color: 0x332a22,
-    metalness: 0.82,
-    roughness: 0.30,
-    envMapIntensity: 1.25,
+    color: 0x382d23,
+    metalness: 0.88,
+    roughness: 0.28,
+    envMapIntensity: darkBronzeBaseEnv,
   });
 
   const warmLedMat = new THREE.MeshBasicMaterial({
@@ -341,50 +421,55 @@ export async function createKidsMaterials(maxAniso = 8) {
   const boucleIvoryMat = new THREE.MeshPhysicalMaterial({
     map: boucleCol,
     normalMap: boucleNrmFine,
-    normalScale: new THREE.Vector2(0.38, 0.38),
+    normalScale: new THREE.Vector2(0.32, 0.32),
     roughnessMap: boucleRghFine,
     roughness: 0.96,
     color: 0xfff6e6,
-    sheen: 0.38,
-    sheenRoughness: 0.84,
-    sheenColor: new THREE.Color(0xf7f1e8),
-    envMapIntensity: 0.34,
+    specularIntensity: 0.42,
+    sheen: 0.56,
+    sheenRoughness: 0.74,
+    sheenColor: new THREE.Color(0xfff6ea),
+    envMapIntensity: 0.38,
   });
 
   // Slightly deeper tailored piped welt seam cord
   const weltMat = new THREE.MeshPhysicalMaterial({
     normalMap: boucleNrmFine,
-    normalScale: new THREE.Vector2(0.22, 0.22),
-    roughness: 0.86,
+    normalScale: new THREE.Vector2(0.20, 0.20),
+    roughnessMap: boucleRghFine,
+    roughness: 0.96,
     color: 0xd2c6b6,
-    sheen: 0.22,
-    sheenRoughness: 0.82,
+    specularIntensity: 0.44,
+    sheen: 0.30,
+    sheenRoughness: 0.76,
     sheenColor: new THREE.Color(0xe6dccd),
-    envMapIntensity: 0.32,
+    envMapIntensity: 0.34,
   });
 
   const mattressMat = new THREE.MeshPhysicalMaterial({
     map: cottonCol,
     normalMap: cottonNrm,
-    normalScale: new THREE.Vector2(0.36, 0.36),
+    normalScale: new THREE.Vector2(0.34, 0.34),
     roughnessMap: cottonRgh,
     roughness: 0.96,
     color: 0xf4eee4,
-    sheen: 0.22,
-    sheenRoughness: 0.88,
+    specularIntensity: 0.42,
+    sheen: 0.32,
+    sheenRoughness: 0.82,
     sheenColor: new THREE.Color(0xfffaf0),
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.38,
   });
 
   const duvetMat = new THREE.MeshPhysicalMaterial({
     map: cottonCol,
     normalMap: cottonNrm,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.36, 0.36),
     roughnessMap: cottonRgh,
-    roughness: 0.98,
+    roughness: 0.96,
     color: 0xf3ece2,
-    sheen: 0.24,
-    sheenRoughness: 0.86,
+    specularIntensity: 0.40,
+    sheen: 0.38,
+    sheenRoughness: 0.76,
     sheenColor: new THREE.Color(0xfff9ee),
     envMapIntensity: 0.42,
   });
@@ -392,13 +477,14 @@ export async function createKidsMaterials(maxAniso = 8) {
   const throwCharcoalMat = new THREE.MeshPhysicalMaterial({
     map: woolCol,
     normalMap: woolNrm,
-    normalScale: new THREE.Vector2(0.68, 0.68),
+    normalScale: new THREE.Vector2(0.56, 0.56),
     roughnessMap: woolRgh,
     roughness: 0.98,
     color: 0x6b6761,
-    sheen: 0.34,
-    sheenRoughness: 0.84,
-    sheenColor: new THREE.Color(0x98938b),
+    specularIntensity: 0.36,
+    sheen: 0.48,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xa69f95),
     envMapIntensity: 0.44,
     side: THREE.DoubleSide,
   });
@@ -406,12 +492,13 @@ export async function createKidsMaterials(maxAniso = 8) {
   const pillowTaupeMat = new THREE.MeshPhysicalMaterial({
     map: linenCol,
     normalMap: linenNrm,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.36, 0.36),
     roughnessMap: linenRgh,
     roughness: 0.96,
     color: 0xaf9478,
-    sheen: 0.28,
-    sheenRoughness: 0.86,
+    specularIntensity: 0.38,
+    sheen: 0.40,
+    sheenRoughness: 0.74,
     sheenColor: new THREE.Color(0xdccbb8),
     envMapIntensity: 0.42,
   });
@@ -419,25 +506,27 @@ export async function createKidsMaterials(maxAniso = 8) {
   const pillowMidMat = new THREE.MeshPhysicalMaterial({
     map: linenCol,
     normalMap: linenNrm,
-    normalScale: new THREE.Vector2(0.38, 0.38),
+    normalScale: new THREE.Vector2(0.34, 0.34),
     roughnessMap: linenRgh,
     roughness: 0.96,
     color: 0xd4c5ae,
-    sheen: 0.26,
-    sheenRoughness: 0.86,
+    specularIntensity: 0.38,
+    sheen: 0.38,
+    sheenRoughness: 0.74,
     sheenColor: new THREE.Color(0xf0e7da),
     envMapIntensity: 0.42,
   });
 
   const pillowCreamMat = new THREE.MeshPhysicalMaterial({
     normalMap: boucleNrmFine,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: boucleRghFine,
     roughness: 0.96,
     map: cottonCol,
     color: 0xfff7e9,
-    sheen: 0.32,
-    sheenRoughness: 0.84,
+    specularIntensity: 0.38,
+    sheen: 0.46,
+    sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xf8f3eb),
     envMapIntensity: 0.40,
   });
@@ -447,23 +536,29 @@ export async function createKidsMaterials(maxAniso = 8) {
   const nightstandLacquerMat = new THREE.MeshPhysicalMaterial({
     color: 0xf6e6ce,
     normalMap: repeatTex(oakPBR.normalMap, 1, 1, false, maxAniso),
-    normalScale: new THREE.Vector2(0.28, 0.28),
+    normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: repeatTex(oakPBR.roughnessMap, 1, 1, false, maxAniso),
-    roughness: 0.91,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.39,
-    envMapIntensity: 0.52,
+    roughness: 0.86,
+    metalness: 0.0,
+    ior: 1.52,
+    specularIntensity: 0.74,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.27,
+    envMapIntensity: 0.66,
   });
 
   const lampCeramicMat = new THREE.MeshPhysicalMaterial({
     color: 0x543928,
     normalMap: chalkNormal,
-    normalScale: new THREE.Vector2(0.16, 0.16),
+    normalScale: new THREE.Vector2(0.12, 0.12),
     roughnessMap: chalkRoughness,
-    roughness: 0.46,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.32,
-    envMapIntensity: 0.72,
+    roughness: 0.42,
+    metalness: 0.0,
+    ior: 1.54,
+    specularIntensity: 0.86,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.82,
   });
 
   const lampGlassEmissiveMat = new THREE.MeshStandardMaterial({
@@ -477,14 +572,17 @@ export async function createKidsMaterials(maxAniso = 8) {
   const sheerDrapeMat = new THREE.MeshPhysicalMaterial({
     map: linenCol,
     normalMap: linenNrm,
-    normalScale: new THREE.Vector2(0.14, 0.14),
+    normalScale: new THREE.Vector2(0.12, 0.12),
     color: 0xfffaf2,
-    roughness: 0.90,
+    roughness: 0.92,
+    specularIntensity: 0.30,
     transparent: true,
     opacity: 0.32,
-    emissive: new THREE.Color(0xfff5e6),
+    emissive: new THREE.Color(0xfff3e0),
     emissiveIntensity: 0.38,
-    sheen: 0.25,
+    sheen: 0.45,
+    sheenRoughness: 0.78,
+    sheenColor: new THREE.Color(0xfff8ec),
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -492,21 +590,24 @@ export async function createKidsMaterials(maxAniso = 8) {
   const oliveDrapeMat = new THREE.MeshPhysicalMaterial({
     map: woolCol,
     normalMap: woolNrm,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.36, 0.36),
     roughnessMap: woolRgh,
     color: 0x494842,
     roughness: 0.99,
-    sheen: 0.22,
-    sheenRoughness: 0.88,
-    sheenColor: new THREE.Color(0x827868),
-    envMapIntensity: 0.30,
+    specularIntensity: 0.35,
+    sheen: 0.58,
+    sheenRoughness: 0.68,
+    sheenColor: new THREE.Color(0x9a907e),
+    envMapIntensity: 0.34,
     side: THREE.DoubleSide,
   });
 
   const acrylicTableMat = new THREE.MeshPhysicalMaterial({
     color: 0xdde5e2,
     roughness: 0.05,
-    metalness: 0.05,
+    metalness: 0.0,
+    ior: 1.49,
+    specularIntensity: 0.95,
     transparent: true,
     opacity: 0.34,
     clearcoat: 1.0,
@@ -519,10 +620,10 @@ export async function createKidsMaterials(maxAniso = 8) {
     map: chalk,
     roughnessMap: chalkRoughness,
     normalMap: chalkNormal,
-    normalScale: new THREE.Vector2(0.26, 0.26),
-    roughness: 0.80,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    roughness: 0.78,
     metalness: 0.0,
-    envMapIntensity: 0.38,
+    envMapIntensity: 0.44,
   });
 
   const soilMat = new THREE.MeshStandardMaterial({
@@ -533,8 +634,11 @@ export async function createKidsMaterials(maxAniso = 8) {
   const trunkMat = new THREE.MeshStandardMaterial({
     map: walnutCol,
     normalMap: walnutNrm,
+    normalScale: new THREE.Vector2(0.35, 0.35),
     color: 0x7a624b,
-    roughness: 0.88,
+    roughness: 0.90,
+    metalness: 0.0,
+    envMapIntensity: 0.32,
   });
 
   const foliageMat = new THREE.MeshPhysicalMaterial({
@@ -560,12 +664,13 @@ export async function createKidsMaterials(maxAniso = 8) {
   const rugMat = new THREE.MeshPhysicalMaterial({
     map: rugTex,
     normalMap: rugNrmTex,
-    normalScale: new THREE.Vector2(0.82, 0.82),
-    roughness: 0.98,
+    normalScale: new THREE.Vector2(0.62, 0.62),
+    roughness: 0.96,
     color: 0xd3d6dc,
-    sheen: 0.44,
-    sheenRoughness: 0.74,
-    sheenColor: new THREE.Color(0xe6e0d6),
+    specularIntensity: 0.42,
+    sheen: 0.54,
+    sheenRoughness: 0.66,
+    sheenColor: new THREE.Color(0xede7dc),
     envMapIntensity: 0.38,
   });
 
@@ -577,12 +682,15 @@ export async function createKidsMaterials(maxAniso = 8) {
 
   const smokedGlassMat = new THREE.MeshPhysicalMaterial({
     color: 0x26211c,
-    roughness: 0.12,
-    metalness: 0.06,
+    roughness: 0.10,
+    metalness: 0.0,
+    ior: 1.52,
+    specularIntensity: 0.95,
     transparent: true,
     opacity: 0.38,
-    clearcoat: 0.72,
-    envMapIntensity: 1.25,
+    clearcoat: 0.82,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.38,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -645,27 +753,51 @@ export async function createKidsMaterials(maxAniso = 8) {
       if (kind === 'oak') {
         floorMat.map = blondOakCol;
         floorMat.normalMap = blondOakNrm;
+        floorMat.normalScale.set(0.28, 0.28);
         floorMat.roughnessMap = blondOakRgh;
         floorMat.color.setHex(0xf7ebda);
-        floorMat.roughness = 0.95;
+        floorMat.roughness = 0.90;
+        floorMat.ior = 1.50;
+        floorMat.specularIntensity = 0.62;
+        floorMat.clearcoat = 0.12;
+        floorMat.clearcoatRoughness = 0.42;
+        floorMat.envMapIntensity = 0.78;
       } else if (kind === 'parquet') {
         floorMat.map = parquetCol;
         floorMat.normalMap = parquetNrm;
+        floorMat.normalScale.set(0.26, 0.26);
         floorMat.roughnessMap = parquetRgh;
-        floorMat.color.setHex(0xc8b29b);
+        floorMat.color.setHex(0xcab49d);
         floorMat.roughness = 0.62;
+        floorMat.ior = 1.52;
+        floorMat.specularIntensity = 0.78;
+        floorMat.clearcoat = 0.28;
+        floorMat.clearcoatRoughness = 0.28;
+        floorMat.envMapIntensity = 0.88;
       } else if (kind === 'walnut') {
         floorMat.map = walnutCol;
         floorMat.normalMap = walnutNrm;
+        floorMat.normalScale.set(0.28, 0.28);
         floorMat.roughnessMap = walnutRgh;
-        floorMat.color.setHex(0xb09076);
-        floorMat.roughness = 0.68;
+        floorMat.color.setHex(0xb5957a);
+        floorMat.roughness = 0.66;
+        floorMat.ior = 1.52;
+        floorMat.specularIntensity = 0.74;
+        floorMat.clearcoat = 0.22;
+        floorMat.clearcoatRoughness = 0.32;
+        floorMat.envMapIntensity = 0.84;
       } else if (kind === 'marble') {
         floorMat.map = marbleMap;
         floorMat.normalMap = null;
-        floorMat.roughnessMap = null;
+        floorMat.normalScale.set(0.0, 0.0);
+        floorMat.roughnessMap = marblePolishRgh;
         floorMat.color.setHex(0xf6f3ee);
-        floorMat.roughness = 0.24;
+        floorMat.roughness = marblePolishRgh ? 1.0 : 0.21;
+        floorMat.ior = 1.55;
+        floorMat.specularIntensity = 0.90;
+        floorMat.clearcoat = 0.48;
+        floorMat.clearcoatRoughness = 0.16;
+        floorMat.envMapIntensity = 0.98;
       }
       floorMat.needsUpdate = true;
     },
@@ -677,25 +809,28 @@ export async function createKidsMaterials(maxAniso = 8) {
         if (kind === 'walnut') {
           mat.map = ceilOakCol;
           mat.normalMap = ceilOakNrm;
-          mat.roughnessMap = oakPBR.roughnessMap;
-          mat.normalScale.setScalar(.20);
+          mat.roughnessMap = ceilOakRgh;
+          mat.normalScale.setScalar(0.19);
           mat.color.setHex(0xe3c9a6);
-          mat.roughness = .65;
+          mat.roughness = 0.68;
+          mat.envMapIntensity = ivory ? 0.56 : 0.52;
         } else if (kind === 'travertine') {
           mat.map = limestone.map;
           mat.normalMap = null;
           mat.bumpMap = limestone.bumpMap;
-          mat.bumpScale = .008;
+          mat.bumpScale = 0.0055;
           mat.roughnessMap = chalkRoughness;
-          mat.roughness = .74;
+          mat.roughness = 0.72;
           mat.color.setHex(0xfffaf2);
+          mat.envMapIntensity = ivory ? 0.48 : 0.44;
         } else {
           mat.map = chalk;
           mat.normalMap = chalkNormal;
-          mat.normalScale.setScalar(ivory ? .23 : .18);
+          mat.normalScale.setScalar(ivory ? 0.21 : 0.17);
           mat.roughnessMap = chalkRoughness;
-          mat.roughness = ivory ? .80 : .85;
+          mat.roughness = ivory ? 0.82 : 0.86;
           mat.color.setHex(ivory ? 0xf3e1c8 : 0xfff9ef);
+          mat.envMapIntensity = ivory ? 0.34 : 0.32;
         }
         mat.needsUpdate = true;
       }
@@ -736,8 +871,15 @@ export async function createKidsMaterials(maxAniso = 8) {
       }
     },
     setDaylight(factor) {
-      cityBackdropMat.color.setScalar(Math.max(0.035, factor * 1.18));
-      sheerDrapeMat.emissiveIntensity = 0.82 * factor;
+      const f = THREE.MathUtils.clamp(factor, 0, 1);
+      cityBackdropMat.color.setScalar(Math.max(0.035, f * 1.18));
+      sheerDrapeMat.emissiveIntensity = 0.78 * f;
+      // Gently compensate conductor reflection energy as scene.environmentIntensity drops
+      // in evening/night moods so brushed brass, chrome rims, and bronze stay readable.
+      const metalLift = 1.0 + (1.0 - f) * 0.42;
+      chromeMirrorRimMat.envMapIntensity = chromeMirrorRimBaseEnv * metalLift;
+      champagneChromeMat.envMapIntensity = champagneChromeBaseEnv * metalLift;
+      darkBronzeMat.envMapIntensity = darkBronzeBaseEnv * metalLift;
     },
   };
 }

@@ -2,6 +2,7 @@ import {fitCeilings} from './suiteCeilings.js';
 import {furnishSpa} from './spa.js';
 import {mountTelevision} from './television.js';
 import {installShellBounce} from './daylight.js';
+import {createMasterLightingController, installMasterContactShadows} from './masterLighting.js';
 import {constrain, clearWalk} from './navigation.js';
 import {detailWalls, projectFinish, vessel, groundFixtures} from './finishes.js';
 import { buildWardrobes } from './wardrobes.js';
@@ -65,11 +66,11 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
 
   // Tracked lighting circuits for live Lighting Studio control
   const circuits = {
-    chandelier: { on: true, lights: [], base: [] },
-    onyx: { on: true, lights: [], base: [] },
-    pendants: { on: true, lights: [], base: [] },
-    coves: { on: true, lights: [], base: [] },
-    suiteAmbient: { lights: [], base: [] },
+    chandelier: { on: true, lights: [], base: [], baseColor: [] },
+    onyx: { on: true, lights: [], base: [], baseColor: [] },
+    pendants: { on: true, lights: [], base: [], baseColor: [] },
+    coves: { on: true, lights: [], base: [], baseColor: [] },
+    suiteAmbient: { lights: [], base: [], baseColor: [] },
   };
 
   function addCircuitLight(circuitKey, color, intensity, distance, decay, x, y, z, parent = suite) {
@@ -78,6 +79,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     parent.add(l);
     circuits[circuitKey].lights.push(l);
     circuits[circuitKey].base.push(intensity);
+    circuits[circuitKey].baseColor.push(l.color.clone());
     return l;
   }
 
@@ -89,6 +91,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     if (circuitKey && circuits[circuitKey]) {
       circuits[circuitKey].lights.push(l);
       circuits[circuitKey].base.push(intensity);
+      circuits[circuitKey].baseColor.push(l.color.clone());
     }
     return l;
   }
@@ -96,31 +99,31 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   // GLOBAL ARCHITECTURAL LIGHTING RIG (Physically Balanced Daylight + RectAreaLights)
   // =========================================================================
-  const hemi = new THREE.HemisphereLight(0xfff4e2, 0x5c4228, 0.34);
+  const hemi = new THREE.HemisphereLight(0xdce9ff, 0x6b4b30, 0.36);
   scene.add(hemi);
 
-  const ambient = new THREE.AmbientLight(0xffeed6, 0.06);
+  const ambient = new THREE.AmbientLight(0xdbe6f7, 0.035);
   scene.add(ambient);
 
   // Soft morning sunlight streaming diagonally through North black-framed window
-  const sun = new THREE.DirectionalLight(0xffe9c6, 1.5);
+  const sun = new THREE.DirectionalLight(0xfff0d6, 3.10);
   sun.position.set(-1.52, 6.03, -5.74);
   sun.target.position.set(2.56, .99, 2.26);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 5;
+  sun.shadow.radius = 3.2;
   sun.shadow.camera.near = 0.5;
   sun.shadow.camera.far = 22;
   sun.shadow.camera.left = -5.5;
   sun.shadow.camera.right = 5.5;
   sun.shadow.camera.top = 5.5;
   sun.shadow.camera.bottom = -5.5;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.015;
+  sun.shadow.bias = -0.00025;
+  sun.shadow.normalBias = 0.012;
   scene.add(sun, sun.target);
 
-  // Physical North Window Daylight Area Light (calibrated so West plaster never clips white!)
-  const windowAreaLight = new THREE.RectAreaLight(0xfff5e4, 1.65, 2.8, 2.2);
+  // Physical North Window Daylight Area Light (cool north skylight fill)
+  const windowAreaLight = new THREE.RectAreaLight(0xddeaff, 3.05, 2.8, 2.2);
   windowAreaLight.position.set(2.04, 1.72, 0.06);
   windowAreaLight.lookAt(2.15, 1.35, 3.2);
   suite.add(windowAreaLight);
@@ -249,12 +252,12 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   addBox(suite, 0.03, 0.1, 4.5, mats.darkWalnutMat, 4.46, 0.05, 2.26, false);
 
   // =========================================================================
-  addAreaLight('onyx', 0xffc385, 0.72, 2.66, 2.95, 4.38, 1.66, Z_CENTER, new THREE.Vector3(1.5, 1.66, Z_CENTER));
+  addAreaLight('onyx', 0xffb970, 0.88, 2.66, 2.95, 4.38, 1.66, Z_CENTER, new THREE.Vector3(1.5, 1.66, Z_CENTER));
   // Diffuse cove bounce above the crown, clear of the leather and walnut.
-  addAreaLight('onyx',0xffdfba,1.65,2.55,.42,3.58,2.47,Z_CENTER,
-    new THREE.Vector3(4.08,1.19,Z_CENTER));
+  addAreaLight('onyx', 0xffd29e, 1.38, 2.55, .42, 3.58, 2.47, Z_CENTER,
+    new THREE.Vector3(4.08, 1.19, Z_CENTER));
   for (const z of [.56, 3.96]) {
-    addCircuitLight('pendants', 0xffd39b, .29, 3.6, 2, 4.056, 1.86, z);
+    addCircuitLight('pendants', 0xffca84, .62, 4.2, 2, 3.96, 1.62, z);
   }
   function addDownlight(x, z, parent = ceilingGroup) {
     const trim = new THREE.Mesh(new THREE.RingGeometry(0.038, 0.056, 20), mats.brushedBrassMat);
@@ -379,27 +382,8 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
     face.removeFromParent();
   }
 
-  // A soft contact shadow below the recessed plinth.
-  const shade = document.createElement('canvas');
-  shade.width = 512; shade.height = 192;
-  const ctx = shade.getContext('2d');
-  ctx.filter = 'blur(17px)';
-  ctx.fillStyle = 'rgba(0,0,0,.62)';
-  ctx.fillRect(62,40,388,112);
-  const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.04,.86),
-    new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shade),transparent:true,depthWrite:false}));
-  contact.rotation.x = -Math.PI/2;
-  contact.position.y = .003;
-  dresser.add(contact);
-  const potShade = contact.clone();
-  potShade.scale.set(.11,.22,1);
-  potShade.position.set(0,.001,0);
-  plant.add(potShade);
-  const wallShade = contact.clone();
-  wallShade.rotation.x=0;
-  wallShade.scale.set(1.08,1.04,1);
-  wallShade.position.set(0,.35,-.30);
-  dresser.add(wallShade);
+  // Grounded dual-layer contact shadows across bed, bench, nightstands, window seat, drapes, rug & dresser.
+  const setContactShadow = installMasterContactShadows(suite, rug, dresser, plant);
 
   const westStyles = {};
 
@@ -487,7 +471,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   suite.add(westBoiserie);
   westStyles.boiserie = westBoiserie;
 
-  addCircuitLight('coves', 0xffdfb0, 0.12, 4.6, 1.8, 0.48, 1.72, Z_CENTER);
+  addCircuitLight('coves', 0xffcf94, 0.38, 5.0, 1.85, 0.58, 1.68, Z_CENTER);
 
   // =========================================================================
   // 6. WALK-IN DRESSING ROOM ("DRESS" 12'-1" x 8'-3": X 4.70..8.38, Z 3.56..6.10)
@@ -637,87 +621,6 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   // =========================================================================
   // 9. LIVE LIGHTING MOODS, CIRCUIT TOGGLES & ARCHITECTURAL DESIGN CONTROLS
   // =========================================================================
-  const lightingMoods = {
-    day: {
-      sunInt: 3.25, sunColor: 0xfff2de,
-      winInt: 2.85, winColor: 0xeaf3ff, daylight: 1.0,
-      hemiInt: 0.4, hemiColor: 0xf3f7ff,
-      ambInt: 0.06, bg: 0xebe4da,
-      interiorBoost: 0.42, emissiveBoost: 0.58, bloom: 0.17,
-    },
-    golden: {
-      sunInt: 1.15, sunColor: 0xffb05c,
-      winInt: 1.25, winColor: 0xffd096, daylight: 0.72,
-      hemiInt: 0.36, hemiColor: 0xffd8ac,
-      ambInt: 0.06, bg: 0xd9c2a5,
-      interiorBoost: 1.25, emissiveBoost: 1.12, bloom: 0.3,
-    },
-    evening: {
-      sunInt: 0.18, sunColor: 0xff9854,
-      winInt: 0.32, winColor: 0x7a92ba, daylight: 0.2,
-      hemiInt: 0.24, hemiColor: 0x8d9bb8,
-      ambInt: 0.05, bg: 0x161412,
-      interiorBoost: 1.45, emissiveBoost: 1.24, bloom: 0.36,
-    },
-    night: {
-      sunInt: 0.02, sunColor: 0x445880,
-      winInt: 0.08, winColor: 0x3b4d70, daylight: 0.04,
-      hemiInt: 0.12, hemiColor: 0x455372,
-      ambInt: 0.03, bg: 0x0b0908,
-      interiorBoost: 1.65, emissiveBoost: 1.38, bloom: 0.42,
-    },
-  };
-
-  let currentMood = 'day';
-
-  function syncLighting() {
-    const m = lightingMoods[currentMood] || lightingMoods.day;
-    sun.intensity = m.sunInt;
-    sun.color.setHex(m.sunColor);
-    windowAreaLight.intensity = m.winInt;
-    windowAreaLight.color.setHex(m.winColor);
-    hemi.intensity = m.hemiInt;
-    hemi.color.setHex(m.hemiColor);
-    ambient.intensity = m.ambInt;
-    scene.background = new THREE.Color(m.bg);
-
-    for (const key of ['chandelier', 'onyx', 'pendants', 'coves']) {
-      const c = circuits[key];
-      c.lights.forEach((l, i) => {
-        l.intensity = c.on ? c.base[i] * m.interiorBoost : 0;
-      });
-    }
-    circuits.suiteAmbient.lights.forEach((l, i) => {
-      l.intensity = circuits.suiteAmbient.base[i] * m.interiorBoost;
-    });
-
-    mats.setChandelierEmissive(circuits.chandelier.on, m.emissiveBoost);
-    customCeiling.setChandelierVisual(circuits.chandelier.on, m.emissiveBoost);
-    mats.setOnyxPower(circuits.onyx.on, m.emissiveBoost);
-    furniture.warmBulb.color.setHex(circuits.pendants.on ? 0xffe4a9 : 0x655344);
-    mats.setPendantEmissive(circuits.pendants.on, m.emissiveBoost);
-    mats.setCoveEmissive(circuits.coves.on, m.emissiveBoost);
-    customCeiling.setCoveVisual(circuits.coves.on, m.emissiveBoost);
-    suiteFittings.syncGlow(circuits.coves.on, circuits.chandelier.on, m.emissiveBoost);
-    setBounce(m.daylight);
-    setShellBounce(m.daylight);
-    mats.setWindowDaylight(m.daylight);
-
-    if (onMoodBloom) onMoodBloom(m.bloom);
-  }
-
-  function setLightingMode(modeKey) {
-    if (!lightingMoods[modeKey]) return;
-    currentMood = modeKey;
-    syncLighting();
-  }
-
-  function setCircuit(circuitKey, isOn) {
-    if (!circuits[circuitKey]) return;
-    circuits[circuitKey].on = isOn;
-    syncLighting();
-  }
-
   function setWestWallStyle(styleKey) {
     Object.entries(westStyles).forEach(([k, grp]) => {
       grp.visible = k === styleKey;
@@ -741,6 +644,24 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
   }
 
   const setShellBounce=installShellBounce(suite,ceilingGroup,westWalnut,mats);
+  const lighting = createMasterLightingController({
+    scene,
+    sun,
+    windowAreaLight,
+    hemi,
+    ambient,
+    circuits,
+    mats,
+    furniture,
+    customCeiling,
+    suiteFittings,
+    setBounce,
+    setShellBounce,
+    setContactShadow,
+    onMoodBloom,
+  });
+  const setLightingMode = lighting.setMood;
+  const setCircuit = lighting.setCircuit;
 
   // Batch fixed joinery within each visibility group without touching click targets.
   for (const group of [suite, ceilingGroup, ...Object.values(westStyles)]) {
@@ -775,7 +696,7 @@ export function buildMasterSuite(scene, mats, onMoodBloom) {
       }
     });
   }
-  syncLighting();
+  lighting.sync();
 
   return {
     views,

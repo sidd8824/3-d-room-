@@ -128,16 +128,16 @@ function carving(courses, segments, profile, closed = true) {
   const xyz = [], uv = [], shade = [], glow = [], indices = [];
   const cols = closed ? segments : segments + 1;
   const rows = courses * 8;
-  for (let i = 0; i <= rows + (closed ? 1 : 0); i++) {
+  for (let i = 0; i <= rows + 1; i++) {
     const r = Math.min(1, i / rows);
-    const ridge = [0, 0.74, 0.94, 0.99, 1, 0.99, 0.95, 0.84][i % 8];
+    const ridge = i > rows ? 0 : [0, 0.74, 0.94, 0.99, 1, 0.99, 0.95, 0.84][i % 8];
     for (let j = 0; j < cols; j++) {
       const [u, y, depth, amplitude, spill] = profile(r, j / segments);
       xyz.push(i > rows ? 0.018 : depth + amplitude * ridge, y, NORTH_WALL_LOCAL_Z - u);
       uv.push(u / 1.6, y / 1.6);
       const ao = 1 - (1 - ridge) * Math.min(0.78, amplitude * 64);
       shade.push(ao, ao ** 1.13, ao ** 1.28);
-      glow.push(spill);
+      glow.push(i > rows ? 0 : spill);
       if (i && j < segments) {
         const a = (i - 1) * cols + j, b = (i - 1) * cols + (j + 1) % cols;
         if (!closed || i > 1) indices.push(a, a + cols, b);
@@ -183,8 +183,17 @@ function flutes(r, t) {
   const h = Math.cos(a), v = Math.sin(a);
   const u = 3.02 + (0.16 + 1.54 * r) * h + 0.18 * v * Math.sin(5 * r);
   const y = 0.64 + (0.22 + 1.98 * r) * v + 1.25 * r ** 2 * Math.max(0, h) ** 4;
-  const fade = smooth(y, 0.68, 1.30) * (1 - smooth(r, 0.78, 1)) * smooth(t, 0, 0.16) * smooth(1 - t, 0, 0.19);
-  return [u, y, 0.020 + 0.030 * fade, 0.012 * smooth(fade, 0.25, 0.85), 0.24 * fade * smooth(y, 1.6, 2.2)];
+  // Terminate each rib in a short rounded nose. Keep the carving proud
+  // through the outer course, then turn its edge back into the marble.
+  // A radiused corner joins the terminal line to the outside arch.
+  const corner = Math.max(0, (r - 0.86) / 0.14);
+  const setback = 0.105 * (1 - Math.sqrt(Math.max(0, 1 - corner * corner)));
+  const tip = 1 - t - setback;
+  const end = smooth(y, 0.80, 1.06) * smooth(u, 1.65, 1.84) * smooth(t, 0, 0.10) * smooth(tip, 0.048, 0.092);
+  const shoulder = smooth(r, 0.91, 1);
+  const depth = 0.018 + end * (0.032 - 0.014 * shoulder);
+  const amplitude = smooth(tip, 0.055, 0.094) * end * (0.012 - 0.002 * shoulder);
+  return [u, y, depth, amplitude, 0.24 * end * smooth(y, 1.6, 2.2)];
 }
 
 function finish(mat) {
@@ -202,12 +211,12 @@ export function refineRelief(wall, mats) {
   const lobes = wall.getObjectByName('KidsWall_ContourLobes');
   const ripples = wall.getObjectByName('KidsWall_LowerRipples');
   const strips = wall.getObjectByName('KidsWall_LEDStrips');
-  lobes.geometry = carving(14, 160, comma);
+  lobes.geometry = carving(14, 224, comma);
   const recess = lobes.clone();
   recess.name = 'KidsWall_Recess';
-  recess.geometry = carving(21, 160, bowl);
+  recess.geometry = carving(21, 224, bowl);
   wall.add(recess);
-  ripples.geometry = carving(32, 128, flutes, false);
+  ripples.geometry = carving(32, 160, flutes, false);
   finish(mats.contourWallMat);
   finish(mats.lowerRippleMat);
 

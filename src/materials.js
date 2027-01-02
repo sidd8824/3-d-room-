@@ -288,35 +288,44 @@ export async function createSuiteMaterials(maxAniso = 8) {
   {
     const ctx = herrC.getContext('2d');
     const r = mulberry32(519);
-    ctx.fillStyle = '#6d4b30';
+    ctx.fillStyle = '#503521';
     ctx.fillRect(0, 0, 1024, 1024);
-    const cols = 8;
-    const rows = 16;
-    const cw = 1024 / cols;
-    const rh = 1024 / rows;
-    for (let col = 0; col < cols; col++) {
-      for (let row = 0; row < rows; row++) {
-        const v = (r() - 0.5) * 22;
-        const x = col * cw;
-        const y = row * rh;
-        ctx.fillStyle = `rgb(${(116 + v) | 0},${(82 + v * 0.8) | 0},${(54 + v * 0.65) | 0})`;
+    // Four-to-one strips meet at right angles. Repeat crossing boards at
+    // both tile boundaries with identical grain and stain.
+    const unit = herrC.width / 16;
+    function strip(x, y, vertical) {
+      const stain = Math.round(r() * 19 - 9);
+      const grain = [];
+      for (let j = 0; j < 85; j++) grain.push([r()*unit, r()*7, r()*3, r()]);
+      for (const dx of [0, -herrC.width]) for (const dy of [0, -herrC.height]) {
+        if (dx && x <= 12 || dy && y <= 12) continue;
+        ctx.save();
+        ctx.translate(x * unit + dx, y * unit + dy);
+        if (vertical) { ctx.translate(unit, 0); ctx.rotate(Math.PI / 2); }
+        ctx.fillStyle = `rgb(${122+stain},${85+stain},${56+stain})`;
+        ctx.fillRect(1,1,4*unit-2,unit-2);
         ctx.beginPath();
-        const slope = col % 2 === 0 ? rh * 0.48 : -rh * 0.48;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + cw, y + slope);
-        ctx.lineTo(x + cw, y + rh + slope);
-        ctx.lineTo(x, y + rh);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(28,16,8,0.38)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        ctx.rect(1,1,4*unit-2,unit-2);
+        ctx.clip();
+        for (const [v,phase,bend,tone] of grain) {
+          ctx.strokeStyle = tone < .5 ? 'rgba(54,26,9,.16)' : 'rgba(245,191,129,.12)';
+          ctx.lineWidth = .4 + tone;
+          ctx.beginPath();
+          for (let u = 0; u <= 4*unit; u += 8)
+            ctx.lineTo(u, v + bend * Math.sin(u/57 + phase) + Math.sin(u/29 + v/31));
+          ctx.stroke();
+        }
+        ctx.restore();
       }
+    }
+    for (let y = 0; y < 16; y++) for (let x = y % 8; x < 16; x += 8) {
+      strip(x, y, false);
+      strip((x + 4) % 16, (y + 13) % 16, true);
     }
   }
   const herrPBR = derivePBRMaps(herrC, {
     maxDim: 512,
-    normalStrength: 1.9,
+    normalStrength: 0.85,
     roughMin: 0.26,
     roughMax: 0.46,
     rx: 2.4,
@@ -327,8 +336,9 @@ export async function createSuiteMaterials(maxAniso = 8) {
   const marblePBR = derivePBRMaps(marbleImg, {
     maxDim: 640,
     normalStrength: 0.21,
-    roughMin: 0.12,
-    roughMax: 0.24,
+    roughMin: 0.25,
+    roughMax: 0.42,
+    invertRough: true,
     rx: 2.2,
     ry: 2.8,
     maxAniso,
@@ -424,6 +434,10 @@ export async function createSuiteMaterials(maxAniso = 8) {
   const sheerCurtainMat = new THREE.MeshPhysicalMaterial({
     map: linenPBR.map,
     color: 0xf4ecdf,
+    normalMap: linenPBR.normalMap,
+    normalScale: new THREE.Vector2(0.14, 0.14),
+    emissiveMap: linenPBR.map,
+    emissive: new THREE.Color(0xfff5e8),
     roughness: 0.92,
     transparent: true,
     opacity: 0.32,
@@ -757,9 +771,9 @@ export async function createSuiteMaterials(maxAniso = 8) {
     }
   }
 
-  function setWindowDaylight(daylightFactor) {
-    const lift = 0.2 + daylightFactor * 0.86;
-    gardenMat.color.setRGB(lift * 1.03, lift * 1.01, lift * 0.93);
+  function setWindowDaylight(daylightFactor, tint) {
+    sheerCurtainMat.emissiveIntensity = daylightFactor * 0.32;
+    gardenMat.color.fromArray(tint);
   }
 
   function setFloorFinish(key) {

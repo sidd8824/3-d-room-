@@ -1,3 +1,5 @@
+import { finishVoile } from '../voile.js';
+import { interiorGrade } from '../interiorGrade.js';
 import { filterMetalTrim } from '../edgeFiltering.js';
 import { optimizeLocalLights } from './performance.js';
 import { approachKids } from './navigation.js';
@@ -27,49 +29,6 @@ async function loadVillaEnvironment(r) {
   pmrem.dispose();
   return envTex;
 }
-
-const ArchPhotoGradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uVignette: { value: 0.52 },
-    uContrast: { value: 1.016 },
-    uWarmth: { value: 0.01 },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float uVignette, uContrast, uWarmth;
-    varying vec2 vUv;
-    void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
-      vec2 stepUV = 1.0 / vec2(textureSize(tDiffuse, 0));
-      vec3 across = texture2D(tDiffuse, vUv + vec2(stepUV.x, 0.0)).rgb +
-                    texture2D(tDiffuse, vUv - vec2(stepUV.x, 0.0)).rgb;
-      vec3 along  = texture2D(tDiffuse, vUv + vec2(0.0, stepUV.y)).rgb +
-                    texture2D(tDiffuse, vUv - vec2(0.0, stepUV.y)).rgb;
-      vec3 detail = tex.rgb - 0.25 * (across + along);
-      float diff = length(detail) / (0.08 + length(tex.rgb));
-      vec3 c = tex.rgb + 0.32 * detail * (1.0 - smoothstep(0.05, 0.24, diff));
-
-      c.r *= (1.0 + uWarmth);
-      c.b *= (1.0 - uWarmth * 0.72);
-      c = max(vec3(0.0), (c - 0.18) * uContrast + 0.18);
-      float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(luma), c, 0.91);
-      vec2 d = (vUv - 0.5) * vec2(1.25, 1.0);
-      c *= mix(1.0 - uVignette, 1.0, 1.0 - smoothstep(0.24, 0.88, dot(d, d)));
-      gl_FragColor = vec4(c, tex.a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      // Static fine grain breaks up banding in the warm plaster gradients.
-      float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-      gl_FragColor.rgb += (grain - .5) * .011;
-    }
-  `,
-};
 
 const container = document.getElementById('viewport');
 loader.dispose?.();
@@ -155,7 +114,7 @@ const FireflyClampShader = {
 };
 
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.05, 0.24, 1.52);
-const gradePass = new ShaderPass(ArchPhotoGradeShader);
+const gradePass = new ShaderPass(interiorGrade({ detail: 0.21, vignette: 0.22, shadowLift: 0.13 }));
 composer.addPass(n8aoPass);
 composer.addPass(new ShaderPass(FireflyClampShader));
 composer.addPass(bloomPass);
@@ -166,6 +125,7 @@ composer.addPass(new SMAAPass());
 
 const [env, mats] = await Promise.all([environment, materials]);
 scene.environment = env;
+finishVoile(mats.sheerDrapeMat);
 const world = buildKidsSuite(scene, mats, {
   renderer,
   bloomPass,
@@ -235,6 +195,7 @@ function goToView(id, duration = 0.75) {
     if (v.mode === 'walk') syncAnglesFromLookAt(endPos, target);
     transition = null;
   } else {
+    if (tourRunning) duration = Math.max(duration, Math.min(4.5, camera.position.distanceTo(endPos) / 1.45));
     transition = { startPos: camera.position.clone(), endPos, startQuat: camera.quaternion.clone(), endQuat, target, startFraming: framing, endFraming, elapsed: 0, duration };
   }
   updateActiveViewUI();
@@ -354,12 +315,15 @@ document.querySelectorAll('[data-quality]').forEach((b) => b.onclick = () => {
   resizeView();
 });
 
+// Keep neighbouring views together without changing the menu or keyboard shortcuts.
+const tourStops = ['hero', 'bed_detail', 'ceiling', 'feature_wall', 'headboard',
+  'overview', 'study_detail', 'study_frontal', 'window', 'study_wall', 'wardrobes', 'entry'];
 function startTour() {
   interrupt();
   tourRunning = true;
   document.getElementById('btn-tour').classList.add('active');
   document.getElementById('tour-banner').classList.remove('hidden');
-  tourIndex = Math.max(0, world.views.findIndex((v) => v.id === activeViewId));
+  tourIndex = tourStops.indexOf(activeViewId);
   tourWaitTimer = 0.5;
 }
 function stopTour() {
@@ -683,8 +647,8 @@ function animate(now = performance.now()) {
   if (tourRunning && !transition) {
     tourWaitTimer -= dt;
     if (tourWaitTimer <= 0) {
-      tourIndex = (tourIndex + 1) % (world.views.length - 1);
-      goToView(world.views[tourIndex].id, 1.4);
+      tourIndex = (tourIndex + 1) % tourStops.length;
+      goToView(tourStops[tourIndex], 2.4);
       tourWaitTimer = 3.2;
     }
   }

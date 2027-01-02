@@ -1,3 +1,5 @@
+import { finishVoile } from './voile.js';
+import { interiorGrade } from './interiorGrade.js';
 import { filterMetalTrim } from './edgeFiltering.js';
 import {renderer} from './renderer.js';
 import {loader} from './textureLoader.js';
@@ -26,61 +28,6 @@ async function loadVillaEnvironment(renderer) {
   pmrem.dispose();
   return envTex;
 }
-
-// Architectural Interior Photography Post-Grading Shader (subtle lens vignette + filmic clarity)
-const ArchPhotoGradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uVignette: { value: 0.22 },
-    uContrast: { value: 1.015 },
-    uWarmth: { value: 0.01 },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float uVignette;
-    uniform float uContrast;
-    uniform float uWarmth;
-    varying vec2 vUv;
-    void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
-      // Restore local textile contrast only where the neighbouring luminance
-      // is close. Limit the correction at silhouettes to prevent bright rims.
-      vec2 stepUV=1.0/vec2(textureSize(tDiffuse,0));
-      vec3 across=texture2D(tDiffuse,vUv+vec2(stepUV.x,0.)).rgb+
-                  texture2D(tDiffuse,vUv-vec2(stepUV.x,0.)).rgb;
-      vec3 along=texture2D(tDiffuse,vUv+vec2(0.,stepUV.y)).rgb+
-                 texture2D(tDiffuse,vUv-vec2(0.,stepUV.y)).rgb;
-      vec3 detail=tex.rgb-.25*(across+along);
-      float diff=length(detail)/(.08+length(tex.rgb));
-      vec3 c=tex.rgb+.24*detail*(1.-smoothstep(.05,.24,diff));
-
-      // Subtle warm golden-hour color harmony in midtones/highlights
-      c.r *= (1.0 + uWarmth);
-      c.b *= (1.0 - uWarmth * 0.75);
-
-      // Gentle photographic micro-contrast curve (applied in linear space gently)
-      c = max(vec3(0.0), (c - 0.18) * uContrast + 0.18);
-      float luma = dot(c, vec3(.2126,.7152,.0722));
-      c = mix(vec3(luma), c, .91);
-
-      // Subtle architectural wide-angle lens vignette
-      vec2 d = (vUv - 0.5) * vec2(1.25, 1.0);
-      float vig = 1.0 - smoothstep(0.24, 0.86, dot(d, d));
-      c *= mix(1.0 - uVignette, 1.0, vig);
-
-      gl_FragColor = vec4(c, tex.a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }
-  `,
-};
 
 const container = document.getElementById('viewport');
 loader.dispose?.(); // Static texture imports have finished. Release decoder workers.
@@ -164,7 +111,7 @@ const bloomPass = new UnrealBloomPass(
   0.54,
   1.12
 );
-const gradePass = new ShaderPass(ArchPhotoGradeShader);
+const gradePass = new ShaderPass(interiorGrade({ detail: 0.18, vignette: 0.19, shadowLift: 0.055 }));
 
 composer.addPass(n8aoPass);
 composer.addPass(bloomPass);
@@ -180,6 +127,7 @@ if (!n8aoPass.beautyRenderTarget.samples) {
 // Load all bespoke photorealistic PBR materials & Sobel normal/roughness/emissive maps
 const [env,mats] = await Promise.all([environment,materials]);
 scene.environment = env;
+finishVoile(mats.sheerCurtainMat);
 const world = buildMasterSuite(scene, mats, (bloomStrength) => {
   bloomPass.strength = bloomStrength * .31;
 });
@@ -332,7 +280,10 @@ function goToView(viewId, duration = 1.1) {
     return;
   }
 
-  if(path) duration=Math.max(duration,Math.min(2.9,path.getLength()/3.1));
+  if (tourRunning) {
+    const distance = path ? path.getLength() : startPos.distanceTo(endPos);
+    duration = Math.max(duration, Math.min(5.2, distance / 1.55));
+  } else if (path) duration = Math.max(duration, Math.min(2.9, path.getLength() / 3.1));
   transition = { startPos, endPos, startQuat, endQuat, elapsed: 0, duration, path };
 }
 
@@ -776,11 +727,14 @@ document.querySelectorAll('[data-west]').forEach((btn) => {
 });
 
 // Auto-Tour
+// Keep neighbouring views together without changing the menu or keyboard shortcuts.
+const tourStops = ['room_wide', 'chandelier', 'onyx_wall', 'window', 'west_wall', 'dresser',
+  'entry', 'dress', 'butterflies', 'wardrobes', 'vanity', 'bathroom', 'basin', 'spa_ceiling', 'dollhouse'];
 function startTour() {
   tourRunning = true;
   tourBtn.classList.add('active');
   tourBanner.classList.remove('hidden');
-  tourIndex = Math.max(0, world.views.findIndex((v) => v.id === activeViewId));
+  tourIndex = tourStops.indexOf(activeViewId);
   tourWaitTimer = 0.25;
 }
 function stopTour() {
@@ -994,8 +948,8 @@ function animate(now = performance.now()) {
   if (tourRunning && !transition) {
     tourWaitTimer -= dt;
     if (tourWaitTimer <= 0) {
-      tourIndex = (tourIndex + 1) % world.views.length;
-      goToView(world.views[tourIndex].id, 1.6);
+      tourIndex = (tourIndex + 1) % tourStops.length;
+      goToView(tourStops[tourIndex], 2.4);
       tourWaitTimer = 4.2;
     }
   }

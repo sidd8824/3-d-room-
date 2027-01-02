@@ -1,5 +1,14 @@
 import {loader} from './textureLoader.js';
 import * as T from 'three';
+import {
+  upgradeMasterSuiteMaterials,
+  upgradeMarbleFloorMaterial,
+  createTerryClothMaterial,
+  createTurnedWalnutMaterial,
+  orientTurnedWoodLatheUVs,
+  projectTimberFinish,
+  projectStoneSlabUVs,
+} from './masterMaterials.js';
 // The Met, Birds and Flowers of the Four Seasons, Japan, late 16th century.
 // Open Access (CC0), DP284317, cropped and colour graded. https://www.metmuseum.org/art/collection/search/44523
 import cranes from './textures/daylight/cranes.jpg';
@@ -14,23 +23,41 @@ screenArt.colorSpace = painting.colorSpace = map.colorSpace = T.SRGBColorSpace;
 screenArt.anisotropy = painting.anisotropy = 8;
 for (const tex of [map,normalMap,roughnessMap]) {
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
 }
-export {painting};
+export {
+  painting,
+  upgradeMasterSuiteMaterials,
+  upgradeMarbleFloorMaterial,
+  createTerryClothMaterial,
+  createTurnedWalnutMaterial,
+  projectTimberFinish,
+  projectStoneSlabUVs,
+};
 export const plaster = {map,normalMap,roughnessMap};
 
-// Project the same piece of plaster or stone across adjacent wall segments.
+// Project continuous plaster or stone across adjacent wall segments, or orient
+// millwork timber grain along each member's dominant structural axis at realistic veneer scale.
 export function projectFinish(mesh, size, verticalGrain=false) {
+  if (verticalGrain) {
+    projectTimberFinish(mesh, size);
+    return;
+  }
   const {position:p, normal:n, uv} = mesh.geometry.attributes;
   for(let i=0;i<p.count;i++) {
     const x = p.getX(i)+mesh.position.x, y = p.getY(i)+mesh.position.y, z = p.getZ(i)+mesh.position.z;
     const u = Math.abs(n.getX(i))>.5 ? z : x;
     const v = Math.abs(n.getY(i))>.5 ? z : y;
-    uv.setXY(i,(verticalGrain?v:u)/size,(verticalGrain?-u:v)/size);
+    uv.setXY(i,u/size,v/size);
   }
+  uv.needsUpdate = true;
 }
 
 export function detailWalls(suite, ceiling, walnut, mats, box) {
+  // Apply Master Suite wood, marble, upholstery, physical roughness & UV-scale upgrades first
+  // so subsequent architectural trim & static draw-call batching share identical material references.
+  upgradeMasterSuiteMaterials(mats, { suite, ceiling, walnut });
+
   const {brushedBrassMat:gold, warmTaupeTrimMat:trim, darkWalnutMat:wood,
     warmCoveGlow:light, wallPlasterMat:plaster, darkBronzeFrame:bronze} = mats;
   // Frames in wall-local coordinates. Butt joints end at the rail, with no
@@ -54,7 +81,11 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   // Extend the print just under the inner lip, leaving no exposed backing.
   const printW=1.936, printH=1.124;
   const art = new T.Mesh(new T.PlaneGeometry(printW,printH),
-    new T.MeshStandardMaterial({map:screenArt,roughness:.89,envMapIntensity:.22,normalMap,normalScale:new T.Vector2(.08,.08)}));
+    new T.MeshPhysicalMaterial({
+      map:screenArt,roughness:.88,metalness:0,envMapIntensity:.24,
+      sheen:.18,sheenRoughness:.72,sheenColor:new T.Color(0xfff4df),
+      normalMap,normalScale:new T.Vector2(.07,.07),
+    }));
   art.name='Birds and Flowers of the Four Seasons';
   art.position.set(2.9,1.57,6.039);
   art.rotation.y=Math.PI;
@@ -80,14 +111,11 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   // Stone slab joints, shower perimeter channels and a floating bath shelf.
   for(const x of [4.86,6.66,6.825,7.239,8.03]) box(suite,.006,3.06,.005,trim,x,1.53,.037,false);
   for(const z of [1.38,2.05,3.21]) box(suite,.005,3.07,.006,trim,4.737,1.535,z,false);
-  // Two folded spa towels on a wall-mounted rail.
+  // Two folded spa towels on a wall-mounted rail with plush looped cotton terry pile.
   for(const z of [1.41,2.03]) box(suite,.104,.028,.028,gold,4.787,1.29,z);
   box(suite,.024,.024,.648,gold,4.838,1.29,1.72);
   for(const [z,len,tint] of [[1.58,.523,0xe6d5bd],[1.863,.431,0xfff8ec]]){
-    const terry=mats.drapeCurtainMat.clone();
-    terry.color.setHex(tint);
-    terry.vertexColors=true;
-    terry.side=T.DoubleSide;
+    const terry=createTerryClothMaterial(mats.drapeCurtainMat, tint);
     const cloth=new T.PlaneGeometry(1,1,32,48);
     const {position,uv}=cloth.attributes;
     const shade=[];
@@ -114,12 +142,16 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
   box(suite,.028,2.346,.033,gold,7.676,1.213,1.42);
   box(suite,.026,.42,.038,gold,7.58,1.15,1.48);
   for(const y of [.96,1.34]) box(suite,.018,.018,.065,gold,7.58,y,1.45);
-  // Grouped cut-glass and ceramic bottles, with separate collars and caps.
-  for (const [x,y,z,h,body] of [[5.12,1.053,.176,.19,wood],[5.23,1.053,.185,.15,mats.ceramicWhite],
-    [5.33,1.053,.174,.12,bronze],[7.83,1.64,.11,.21,wood],[7.94,1.64,.11,.17,mats.ceramicWhite],[8.16,.886,2.99,.17,wood],[8.05,.886,3.05,.12,mats.ceramicWhite]]) {
+  // Grouped turned-walnut, ceramic and dark-bronze apothecary bottles with brass collars and caps.
+  const turnedWood = createTurnedWalnutMaterial(wood);
+  let bottleIdx = 0;
+  for (const [x,y,z,h,body] of [[5.12,1.053,.176,.19,turnedWood],[5.23,1.053,.185,.15,mats.ceramicWhite],
+    [5.33,1.053,.174,.12,bronze],[7.83,1.64,.11,.21,turnedWood],[7.94,1.64,.11,.17,mats.ceramicWhite],[8.16,.886,2.99,.17,turnedWood],[8.05,.886,3.05,.12,mats.ceramicWhite]]) {
     const profile=[[0,0],[.033,0],[.038,.003],[.039,.009],[.039,h-.018],
       [.037,h-.011],[.03,h-.005],[.017,h],[.015,h+.01],[0,h+.01]];
-    const bottle=new T.Mesh(new T.LatheGeometry(profile.map(([r,v])=>new T.Vector2(r,v)),32),body);
+    const latheGeo = new T.LatheGeometry(profile.map(([r,v])=>new T.Vector2(r,v)),32);
+    if (body === turnedWood) orientTurnedWoodLatheUVs(latheGeo, h, 0.039, ++bottleIdx);
+    const bottle=new T.Mesh(latheGeo,body);
     bottle.position.set(x,y,z);
     suite.add(bottle);
     for(const [r,height,offset,finish] of [[.017,.017,h,gold],[.021,.02,h+.017,bronze],
@@ -133,6 +165,13 @@ export function detailWalls(suite, ceiling, walnut, mats, box) {
 
 // Revolve a continuous section from the foot, over the lip and into the bowl.
 export function vessel(parent, mats, width, depth, height, bottom, thickness) {
+  if (mats.ceramicWhite?.isMeshPhysicalMaterial) {
+    mats.ceramicWhite.metalness = 0.0;
+    mats.ceramicWhite.ior = 1.52;
+    mats.ceramicWhite.roughness = 0.13;
+    mats.ceramicWhite.clearcoat = 0.92;
+    mats.ceramicWhite.clearcoatRoughness = 0.065;
+  }
   const profile = [[.001,0],[.73,0],[.77,.008],[.8,.03],[.835,.085],[.934,.56],
     [.991,.91],[1,.965],[.998,.986],[.99,.998],[.975,1],[.952,.993],[.944,.97],
     [.93,.91],[.83,.56],[.738,.17],[.704,.113],[.65,.075],[.56,.055],[.36,.045],[.001,.035]];
@@ -148,8 +187,8 @@ export function vessel(parent, mats, width, depth, height, bottom, thickness) {
   parent.add(plug);
 }
 
-// Soft local occlusion under the fixtures and along the recessed cabinet feet.
-// Draw into the floor UVs so the shadows stay attached at grazing angles.
+// Soft local occlusion under the fixtures and along the recessed cabinet feet,
+// paired with isotropic 1.48m Calacatta marble slab scale & physical stone clearcoat.
 export function groundFixtures(floor, isBath) {
   const canvas=document.createElement('canvas');
   canvas.width=512;
@@ -183,4 +222,5 @@ export function groundFixtures(floor, isBath) {
   shade(4,.77);
   floor.material=floor.material.clone();
   floor.material.aoMap=new T.CanvasTexture(canvas);
+  upgradeMarbleFloorMaterial(floor, isBath);
 }

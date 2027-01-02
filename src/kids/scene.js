@@ -452,7 +452,6 @@ export function buildKidsSuite(scene, mats, opts = {}) {
 
   let open = false;
   let studyLampsOn = true;
-  let currentMood = 'day';
 
   function syncEmissiveCircuits(boost = moodBoostRef.value) {
     moodBoostRef.value = boost;
@@ -488,14 +487,12 @@ export function buildKidsSuite(scene, mats, opts = {}) {
     renderer,
     mats,
     onMoodChange(moodKey, snap) {
-      currentMood = moodKey;
       syncEmissiveCircuits(snap.boost);
       onMoodBloom?.(snap.bloom);
     },
   });
   atmosphere.setMood('day');
   lightingDirector.setMood('day', true);
-  syncEmissiveCircuits(1.0);
 
   return {
     door,
@@ -537,10 +534,9 @@ export function buildKidsSuite(scene, mats, opts = {}) {
       backdropGroup.visible = v;
       cutawayGroup.visible = !v;
       if (pelmetObj) pelmetObj.visible = v;
-      atmosphere.group.visible = v && (currentMood === 'day' || currentMood === 'golden');
+      atmosphere.group.visible = v;
     },
     setLightingMode(k, instant = false) {
-      currentMood = k;
       lightingDirector.setMood(k, instant);
       atmosphere.setMood(k);
     },
